@@ -366,6 +366,7 @@ const FOLDER_CLASSIFICATION_SHEET = 'FOLDER_CLASSIFICATIONS';
 const MOVE_LOG_SHEET = 'MOVE_LOG';
 const DUPLICATES_SHEET = 'DUPLICATES';
 const RUN_SUMMARY_SHEET = 'RUN_SUMMARY';
+const EMPTY_FOLDERS_SHEET = 'EMPTY_FOLDERS';
 
 /**
  * Graduated confidence thresholds.
@@ -573,6 +574,24 @@ function setupAgeCutoff() {
     Logger.log(`Age cutoff set to: ${dateStr}`);
     ui.alert(`Age cutoff set to ${dateStr}.\n\nFiles last modified before this date will be flagged during Pass 2.`);
   }
+}
+
+/**
+ * Toggles whether age-flagged files are ROUTED to 0_NEEDS_REVIEW (on) or
+ * merely flagged in the Reason column while filing by classification (off).
+ * Off is the default: the age flag is a note, not an override.
+ */
+function toggleAgeRouting() {
+  const ui = SpreadsheetApp.getUi();
+  const props = PropertiesService.getUserProperties();
+  const on = props.getProperty('AGE_ROUTES_TO_REVIEW') === 'true';
+  const resp = ui.alert('Age Routing',
+    `Old files currently ${on ? 'ARE' : 'are NOT'} routed to 0_NEEDS_REVIEW.\n\n` +
+    'When off, the age flag is a note only and the file is filed by its classification.\n\nTurn routing ' + (on ? 'OFF' : 'ON') + '?',
+    ui.ButtonSet.YES_NO);
+  if (resp !== ui.Button.YES) return;
+  props.setProperty('AGE_ROUTES_TO_REVIEW', on ? 'false' : 'true');
+  ui.alert(`Age routing is now ${on ? 'OFF' : 'ON'}.`);
 }
 
 /**
@@ -1230,7 +1249,7 @@ function classifyBatch(batch, pillarDesc, ageCutoff) {
     const ageFlag = ageCutoff && f.lastModified < ageCutoff;
     const snippet = getContentSnippet_(f.id, f.mimeType);
     const contentPart = snippet ? ` | Content: "${snippet}"` : '';
-    return `${idx + 1}. Name: "${f.name}" | Type: ${f.mimeType} | Folder: "${f.parentFolder}" | Path: "${f.folderPath}" | Modified: ${f.lastModified.toISOString().split('T')[0]}${ageFlag ? ' [OLD FILE]' : ''}${contentPart}`;
+    return `${idx + 1}. ID: ${f.id} | Name: "${f.name}" | Type: ${f.mimeType} | Folder: "${f.parentFolder}" | Path: "${f.folderPath}" | Modified: ${f.lastModified.toISOString().split('T')[0]}${ageFlag ? ' [OLD FILE]' : ''}${contentPart}`;
   }).join('\n');
 
   const prompt = `You are a filing system expert. Classify each file using a TWO-STAGE process:
@@ -1294,10 +1313,10 @@ CLASSIFICATION RULES:
 
 Return ONLY a JSON array:
 [
-  {"index": 1, "disposition": "KEEP", "pillar": "4.9_FINANCIALS", "subCategory": "UTILITY_BILLS", "entity": "BELL", "year": "2026", "confidence": 90, "note": "", "alreadyPlaced": false},
-  {"index": 2, "disposition": "KEEP", "pillar": "1.2_FLOURISHING_SELF", "subCategory": "COACHING_PROGRAM_A", "entity": null, "year": "2025", "confidence": 95, "note": "Inside coaching folder", "alreadyPlaced": true},
-  {"index": 3, "disposition": "DELETE", "pillar": "00_PENDING_DELETION", "subCategory": "ROOT", "entity": null, "year": null, "confidence": 97, "note": "Copy of file, original exists", "alreadyPlaced": false},
-  {"index": 4, "disposition": "REVIEW", "pillar": "0_NEEDS_REVIEW", "subCategory": "ROOT", "entity": null, "year": null, "confidence": 40, "note": "Image with no context, could be 3.3 or 4.3", "alreadyPlaced": false}
+  {"index": 1, "id": "<the ID given for that file>", "disposition": "KEEP", "pillar": "4.9_FINANCIALS", "subCategory": "UTILITY_BILLS", "entity": "BELL", "year": "2026", "confidence": 90, "note": "", "alreadyPlaced": false},
+  {"index": 2, "id": "<the ID given for that file>", "disposition": "KEEP", "pillar": "1.2_FLOURISHING_SELF", "subCategory": "COACHING_PROGRAM_A", "entity": null, "year": "2025", "confidence": 95, "note": "Inside coaching folder", "alreadyPlaced": true},
+  {"index": 3, "id": "<the ID given for that file>", "disposition": "DELETE", "pillar": "00_PENDING_DELETION", "subCategory": "ROOT", "entity": null, "year": null, "confidence": 97, "note": "Copy of file, original exists", "alreadyPlaced": false},
+  {"index": 4, "id": "<the ID given for that file>", "disposition": "REVIEW", "pillar": "0_NEEDS_REVIEW", "subCategory": "ROOT", "entity": null, "year": null, "confidence": 40, "note": "Image with no context, could be 3.3 or 4.3", "alreadyPlaced": false}
 ]
 
 RESPONSE:`;
@@ -1312,10 +1331,18 @@ RESPONSE:`;
       }
       const parsed = JSON.parse(jsonStr);
 
+      const seenIds = {};
       for (const item of parsed) {
-        const fileIdx = item.index - 1;
-        if (fileIdx >= 0 && fileIdx < batch.length) {
-          const file = batch[fileIdx];
+        // Resolve the file by ID first (robust to AI reordering), then by index
+        let file = null;
+        if (item.id) file = batch.find(b => b.id === item.id) || null;
+        if (!file) {
+          const fileIdx = item.index - 1;
+          if (fileIdx >= 0 && fileIdx < batch.length) file = batch[fileIdx];
+        }
+        if (file) {
+          if (seenIds[file.id]) continue;   // ignore duplicate answers for the same file
+          seenIds[file.id] = true;
           const ageFlag = ageCutoff && file.lastModified < ageCutoff;
           let note = item.note || '';
 
@@ -1402,6 +1429,15 @@ RESPONSE:`;
             file.id
           ]);
         }
+      }
+
+      // Any file the AI did not answer for gets an explicit MISSING row
+      for (const file of batch) {
+        if (seenIds[file.id]) continue;
+        rows.push([file.name, '0_NEEDS_REVIEW', 'MISSING', '0_NEEDS_REVIEW', 0,
+                   '', '', 'AI omitted this file from its response', 'NO', file.parentFolder, file.folderPath,
+                   file.mimeType, file.lastModified.toISOString(), file.id]);
+        Logger.log(`WARNING: AI omitted "${file.name}" (${file.id}); written as MISSING`);
       }
     } catch (parseErr) {
       Logger.log(`WARNING: Parse error on batch: ${parseErr.message}`);
@@ -2221,15 +2257,15 @@ function buildMovePlan(classifications, subfolderPlan, threshold) {
     // These were placed intentionally (e.g., coaching photos inside a program subfolder).
     const currentPath = file.folderPath || '';
     const pathParts = currentPath.split('/').filter(p => p.length > 0);
-    if (pathParts.length >= 2) {
-      // Check if the file's root folder matches any known pillar
-      const rootFolder = pathParts[0];
-      const isInPillar = Object.keys(PILLAR_ANCHORS).some(pillarKey => {
-        return flexMatch(rootFolder, pillarKey);
-      });
+    // pathParts[0] is the root folder; pathParts[1] is the top-level pillar folder.
+    // "2+ levels deep inside a pillar" means Root/Pillar/Sub/... (length >= 3).
+    if (pathParts.length >= 3) {
+      const topFolder = pathParts[1];
+      const SYSTEM_TOP = ['0_NEEDS_REVIEW', '00_PENDING_DELETION', INBOX_FOLDER_NAME];
+      const isSystem = SYSTEM_TOP.some(s => flexMatch(topFolder, s));
+      const isInPillar = !isSystem && Object.keys(PILLAR_ANCHORS).some(pillarKey => flexMatch(topFolder, pillarKey));
       if (isInPillar) {
-        // File is 2+ levels deep inside a real pillar — leave it alone
-        continue;
+        continue; // already filed inside a pillar subfolder: leave it alone
       }
     }
 
@@ -2237,7 +2273,8 @@ function buildMovePlan(classifications, subfolderPlan, threshold) {
 
     if (c.pillar === '00_PENDING_DELETION') {
       targetFolder = '00_PENDING_DELETION';
-    } else if (c.ageFlag && c.pillar !== '00_PENDING_DELETION') {
+    } else if (c.ageFlag && c.pillar !== '00_PENDING_DELETION' &&
+               PropertiesService.getUserProperties().getProperty('AGE_ROUTES_TO_REVIEW') === 'true') {
       targetFolder = '0_NEEDS_REVIEW';
     } else {
       // Use the full target path from classification (includes entity/year tiers)
@@ -2382,7 +2419,7 @@ function pass3Execute() {
             const triageFile = DriveApp.getFileById(targetId);
             const triageParents = triageFile.getParents();
             const triageFromId = triageParents.hasNext() ? triageParents.next().getId() : getRootFolderId_();
-            const triageFolder = ensureFolderPath(status);
+            const triageFolder = ensureFolderPath(status, runId);
             triageFile.moveTo(triageFolder);
             movedCount++;
             addMoveLog_(runId, 'MOVE_FILE', currentName, targetId, triageFromId, status, '', '');
@@ -2446,7 +2483,7 @@ function pass3Execute() {
             // Try to find the destination folder, auto-creating missing tiers if needed
             let destFolder = findFolderByPath(newNameOrDest);
             if (!destFolder) {
-              destFolder = ensureFolderPath(newNameOrDest);
+              destFolder = ensureFolderPath(newNameOrDest, runId);
             }
 
             if (destFolder) {
@@ -2470,7 +2507,7 @@ function pass3Execute() {
             // Destination is the PARENT path the folder lands under
             let destFolder = findFolderByPath(newNameOrDest);
             if (!destFolder) {
-              destFolder = ensureFolderPath(newNameOrDest);
+              destFolder = ensureFolderPath(newNameOrDest, runId);
             }
 
             if (destFolder) {
@@ -2597,6 +2634,15 @@ function pass4RenameDryRun() {
     }
     const invData = invSheet.getDataRange().getValues();
 
+    // Names already present in each folder (lowercase), for Mode A collision checks
+    const namesByPath = {};
+    for (let r = 3; r < invData.length; r++) {
+      if (invData[r][INV.IS_FOLDER] === 'YES') continue;
+      const p = (invData[r][INV.PATH] || '').toString();
+      if (!namesByPath[p]) namesByPath[p] = {};
+      namesByPath[p][(invData[r][INV.NAME] || '').toString().toLowerCase()] = true;
+    }
+
     let modeACount = 0;
     let modeBCount = 0;
     let skippedCount = 0;
@@ -2659,20 +2705,28 @@ function pass4RenameDryRun() {
           Logger.log(`SKIP: Could not access file "${originalName}" (${fileId}): ${fileErr.message}`);
         }
       } else {
-        // MODE A: Mechanical rename
+        // MODE A: Mechanical rename (collision-checked against the folder's existing names)
         const newName = generateFileName(originalName, mimeType);
-
         if (newName !== originalName) {
-          const action = {
+          const folderPathKey = (invData[i][INV.PATH] || '').toString();
+          const taken = namesByPath[folderPathKey] || {};
+          const collides = newName.toLowerCase() !== originalName.toLowerCase() && taken[newName.toLowerCase()];
+          addLogRow(logSheet, {
             type: 'RENAME_FILE',
             currentName: originalName,
             newName: newName,
             parentFolder: parentFolder,
-            status: 'PROPOSED'
-          };
-          addLogRow(logSheet, action);
-          modeACount++;
-          Logger.log(`MODE A: "${originalName}" → "${newName}"`);
+            status: collides ? 'REJECTED' : 'APPROVED',
+            fileId: fileId
+          });
+          if (!collides) {
+            taken[newName.toLowerCase()] = true;   // reserve so two files in one folder cannot both take it
+            namesByPath[folderPathKey] = taken;
+            modeACount++;
+            Logger.log(`MODE A: "${originalName}" → "${newName}"`);
+          } else {
+            Logger.log(`MODE A SKIPPED (collision): "${originalName}" -> "${newName}" already exists in ${folderPathKey}`);
+          }
         }
       }
 
@@ -2685,6 +2739,16 @@ function pass4RenameDryRun() {
     props.deleteProperty('RENAME_SCAN_INDEX');
     clearPass4DryRunTriggers_();
 
+    // Status dropdown on Mode A rows so individual renames can be excluded
+    const lastLogRow = logSheet.getLastRow();
+    if (lastLogRow >= 4) {
+      const modeARule = SpreadsheetApp.newDataValidation()
+        .requireValueInList(['APPROVED', 'REJECTED'], true)
+        .setAllowInvalid(true)
+        .build();
+      logSheet.getRange(4, 2, lastLogRow - 3, 1).setDataValidation(modeARule);
+    }
+
     Logger.log(`\nTotal files scanned: ${fileCount}`);
     Logger.log(`Skipped (system files): ${skippedCount}`);
     Logger.log(`Mode A (mechanical renames): ${modeACount}`);
@@ -2692,6 +2756,7 @@ function pass4RenameDryRun() {
     Logger.log('\nDRY RUN COMPLETE');
     Logger.log('- Review log sheet for Mode A renames, then run pass4RenameExecute()');
     Logger.log('- Review RENAME_APPROVAL sheet for Mode B suggestions');
+    Logger.log('Tip: run Scan: Find Duplicates and stage duplicates before executing Mode A.');
   } catch (error) {
     Logger.log(`ERROR in pass4RenameDryRun: ${error.message}`);
     Logger.log(error.stack);
@@ -2726,8 +2791,9 @@ function resetPass4() {
 }
 
 /**
- * PASS 4 EXECUTE - Applies Mode A (mechanical) renames only.
- * Uses FULL_INVENTORY sheet as file list to avoid recursive scan timeout.
+ * PASS 4 EXECUTE - Applies APPROVED Mode A renames from the dry-run list.
+ * Reads DRIVE_ORGANIZER_LOG (not the inventory), skips REJECTED rows, and
+ * refuses to overwrite files renamed by hand since the dry run.
  */
 function pass4RenameExecute() {
   const startTime = Date.now();
@@ -2736,87 +2802,62 @@ function pass4RenameExecute() {
 
   try {
     const savedIndex = parseInt(props.getProperty('RENAME_EXEC_INDEX') || '0', 10);
-
     const ss = SpreadsheetApp.getActive();
-    const invSheet = ss.getSheetByName(INVENTORY_SHEET_NAME);
-    if (!invSheet || invSheet.getLastRow() < 2) {
-      Logger.log('ERROR: No inventory found. Run Pass 1 first.');
+    const logSheet = ss.getSheetByName(LOG_SHEET_NAME);
+    if (!logSheet || logSheet.getLastRow() < 4) {
+      Logger.log('ERROR: No Mode A dry-run list found. Run Pass 4: Rename - Dry Run first.');
       return;
     }
-    const invData = invSheet.getDataRange().getValues();
+    const data = logSheet.getDataRange().getValues();
+    const runId = getRunId_('PASS4_RUN_ID');
 
-    let renamedCount = 0;
-    let skippedLowInfo = 0;
-    let errorCount = 0;
-
-    if (savedIndex === 0) {
-      Logger.log('=== PASS 4 EXECUTE: RENAME (MODE A ONLY) ===\n');
-    } else {
-      Logger.log(`=== PASS 4 EXECUTE: RESUMING (from row ${savedIndex + 1}) ===\n`);
-    }
-
+    let renamedCount = 0, skippedCount = 0, staleCount = 0, errorCount = 0;
     const startRow = Math.max(savedIndex, 3);
-    Logger.log(`Processing ${invData.length - 1} inventory rows\n`);
 
-    for (let i = startRow; i < invData.length; i++) {
-      // Time check — auto-resume if approaching the 6-minute limit
+    for (let i = startRow; i < data.length; i++) {
       if (Date.now() - startTime > MAX_RUN_MS) {
         props.setProperty('RENAME_EXEC_INDEX', i.toString());
         clearPass4ExecTriggers_();
-        ScriptApp.newTrigger('pass4RenameExecute')
-          .timeBased()
-          .after(60 * 1000)
-          .create();
-        Logger.log(`\nTime limit reached at row ${i}/${invData.length}. Auto-resuming in ~1 minute.`);
-        Logger.log(`Progress so far — Renamed: ${renamedCount}, Errors: ${errorCount}`);
+        ScriptApp.newTrigger('pass4RenameExecute').timeBased().after(60 * 1000).create();
+        Logger.log(`Time limit reached at row ${i}/${data.length}. Auto-resuming in ~1 minute.`);
         return;
       }
+      if (TEST_MODE && (i - startRow) >= TEST_MODE_LIMIT) break;
 
-      // Test mode cap
-      if (TEST_MODE && (i - startRow) >= TEST_MODE_LIMIT) {
-        Logger.log(`\nTEST MODE: Stopped after ${i - startRow} rows (limit: ${TEST_MODE_LIMIT})`);
-        break;
-      }
+      const actionType = (data[i][0] || '').toString();
+      const status = (data[i][1] || '').toString().toUpperCase().trim();
+      const loggedOldName = (data[i][2] || '').toString();
+      const newName = (data[i][3] || '').toString();
+      const fileId = (data[i][6] || '').toString();
 
-      const fileId = invData[i][INV.ID];
-      const originalName = invData[i][INV.NAME];
-      const mimeType = invData[i][INV.MIME] || '';
-      const isFolder = invData[i][INV.IS_FOLDER] === 'YES';
+      if (actionType !== 'RENAME_FILE') continue;          // ignore EMPTY_FOLDER etc.
+      if (status !== 'APPROVED') { skippedCount++; continue; }
+      if (!fileId || !newName) { skippedCount++; continue; }
 
-      // Skip folders
-      if (isFolder) continue;
-      if (originalName.includes('FOLDER_DESCRIPTION')) continue;
-
-      if (isLowInformationName(originalName)) {
-        skippedLowInfo++;
-        continue;
-      }
-
-      const newName = generateFileName(originalName, mimeType);
-
-      if (newName !== originalName) {
-        try {
-          const file = DriveApp.getFileById(fileId);
-          file.setName(newName);
-          renamedCount++;
-          addMoveLog_(getRunId_('PASS4_RUN_ID'), 'RENAME_FILE', newName, fileId, '', '', originalName, newName);
-          Logger.log(`RENAMED: "${originalName}" → "${newName}"`);
-        } catch (renameError) {
-          Logger.log(`ERROR renaming ${originalName}: ${renameError.message}`);
-          errorCount++;
+      try {
+        const file = DriveApp.getFileById(fileId);
+        const liveName = file.getName();
+        if (liveName !== loggedOldName) {
+          // Renamed since the dry run: do not overwrite
+          logSheet.getRange(i + 1, 2).setValue('SKIPPED_STALE');
+          staleCount++;
+          continue;
         }
+        file.setName(newName);
+        addMoveLog_(runId, 'RENAME_FILE', newName, fileId, '', '', liveName, newName);
+        logSheet.getRange(i + 1, 2).setValue('DONE');
+        renamedCount++;
+      } catch (renameError) {
+        Logger.log(`ERROR renaming ${loggedOldName}: ${renameError.message}`);
+        logSheet.getRange(i + 1, 2).setValue('ERROR');
+        errorCount++;
       }
     }
 
-    // All rows processed — clean up
     props.deleteProperty('RENAME_EXEC_INDEX');
     clearPass4ExecTriggers_();
     endRun_('PASS4_RUN_ID');
-
-    Logger.log(`\nRenamed (Mode A): ${renamedCount} files`);
-    Logger.log(`Skipped for approval (Mode B): ${skippedLowInfo} files`);
-    Logger.log(`Errors: ${errorCount}`);
-    Logger.log('PASS 4 EXECUTE COMPLETE');
+    Logger.log(`Renamed (Mode A): ${renamedCount} | Skipped/rejected: ${skippedCount} | Stale: ${staleCount} | Errors: ${errorCount}`);
   } catch (error) {
     Logger.log(`ERROR in pass4RenameExecute: ${error.message}`);
     Logger.log(error.stack);
@@ -3200,22 +3241,23 @@ function findFolderByPath(path) {
  * Used by MOVE_FILE when deep tier folders (entity/year) don't exist yet.
  * Returns the final (deepest) folder object, or null on failure.
  */
-function ensureFolderPath(path) {
+function ensureFolderPath(path, runId) {
   const rootFolder = DriveApp.getFolderById(getRootFolderId_());
   const pathParts = path.split('/');
-
   let currentFolder = rootFolder;
-
+  let walked = '';
   for (const part of pathParts) {
+    walked = walked ? walked + '/' + part : part;
     let found = findFolderInChildren(currentFolder, part);
     if (!found) {
-      // Create the missing folder
       found = currentFolder.createFolder(part);
       Logger.log(`AUTO-CREATED folder: "${part}" inside "${currentFolder.getName()}"`);
+      if (runId) {
+        addMoveLog_(runId, 'CREATE_FOLDER', part, found.getId(), currentFolder.getId(), walked, '', '');
+      }
     }
     currentFolder = found;
   }
-
   return currentFolder;
 }
 
@@ -3476,7 +3518,7 @@ function writePlanSheet(ss, allActions) {
     [
       'Rename:', '', 'Create:', '', 'Move:', '', 'Review:', ''
     ],
-    ['High-confidence rows default to APPROVED. Medium-confidence rows default to PENDING — switch them to APPROVED to include them. Low-confidence files are routed to 0_NEEDS_REVIEW.', '', '', '', '', '', '', ''],
+    ['High-confidence rows default to APPROVED. Medium-confidence rows default to PENDING — switch them to APPROVED to include them. Low-confidence files are proposed for 0_NEEDS_REVIEW as PENDING.', '', '', '', '', '', '', ''],
     ['', '', '', '', '', '', '', ''],  // spacer
     ['', '', '', '', '', '', '', '']   // spacer
   ];
@@ -3571,9 +3613,9 @@ function writePlanSheet(ss, allActions) {
    */
   const defaultStatus = (a) => {
     if (a.action === 'MOVE_FILE' || a.action === 'MOVE_FOLDER') {
-      // Triage moves (into review/deletion staging) are the safe path — always default APPROVED
+      // Triage moves (into review/deletion staging) wait for explicit approval
       const dest = (a.destination || a.newName || '').toString();
-      if (dest.indexOf('0_NEEDS_REVIEW') === 0 || dest.indexOf('00_PENDING_DELETION') === 0) return 'APPROVED';
+      if (dest.indexOf('0_NEEDS_REVIEW') === 0 || dest.indexOf('00_PENDING_DELETION') === 0) return 'PENDING';
       const conf = parseInt(a.confidence, 10);
       if (!isNaN(conf) && conf < CONF_AUTO_APPROVE) return 'PENDING';
     }
@@ -3799,7 +3841,7 @@ function addLogHeader(sheet) {
   // Skip if header already exists (avoid duplicating on re-runs)
   if (sheet.getLastRow() >= 1 && sheet.getRange(1, 1).getValue() !== '') return;
 
-  const headers = ['Action', 'Status', 'Current Name', 'New Name', 'Parent Folder', 'Timestamp'];
+  const headers = ['Action', 'Status', 'Current Name', 'New Name', 'Parent Folder', 'Timestamp', 'File ID'];
 
   // Title row (row 1)
   applyBrandedTitle(sheet, headers.length);
@@ -3813,7 +3855,8 @@ function addLogHeader(sheet) {
   const logDescRow = [
     'What happened', 'Result of the action',
     'Original file or folder name', 'Updated name (if renamed)',
-    'Folder this item sits in', 'When this ran'
+    'Folder this item sits in', 'When this ran',
+    'Google Drive file ID'
   ];
   sheet.appendRow(logDescRow);
   sheet.getRange(3, 1, 1, headers.length)
@@ -3827,6 +3870,7 @@ function addLogHeader(sheet) {
   sheet.setColumnWidth(4, 280);  // New Name
   sheet.setColumnWidth(5, 200);  // Parent Folder
   sheet.setColumnWidth(6, 180);  // Timestamp
+  sheet.setColumnWidth(7, 280);  // File ID
 }
 
 /**
@@ -3839,7 +3883,8 @@ function addLogRow(sheet, action) {
     action.currentName || '',
     action.newName || '',
     action.parentFolder || '',
-    new Date().toISOString()
+    new Date().toISOString(),
+    action.fileId || ''
   ]);
 }
 
@@ -4586,7 +4631,7 @@ function executeDuplicateMoves() {
         const file = DriveApp.getFileById(fileId);
         const parents = file.getParents();
         const fromParentId = parents.hasNext() ? parents.next().getId() : getRootFolderId_();
-        const destFolder = ensureFolderPath('00_PENDING_DELETION');
+        const destFolder = ensureFolderPath('00_PENDING_DELETION', runId);
         file.moveTo(destFolder);
         movedCount++;
         addMoveLog_(runId, 'MOVE_FILE', fileName, fileId, fromParentId, '00_PENDING_DELETION', '', '');
@@ -4624,7 +4669,12 @@ function flagEmptyFolders() {
 
   try {
     const rootFolder = DriveApp.getFolderById(getRootFolderId_());
-    const logSheet = getOrCreateLogSheet();
+    const ss = SpreadsheetApp.getActive();
+    let efSheet = ss.getSheetByName(EMPTY_FOLDERS_SHEET);
+    if (!efSheet) efSheet = ss.insertSheet(EMPTY_FOLDERS_SHEET);
+    efSheet.clear();
+    efSheet.appendRow(['Folder Name', 'Parent Path', 'Status', 'Scanned At']);
+    const scannedAt = new Date().toISOString();
     let emptyCount = 0;
 
     Logger.log('=== EMPTY FOLDER SCAN ===\n');
@@ -4642,24 +4692,18 @@ function flagEmptyFolders() {
       const results = findEmptyFoldersRecursive_(pillar, pillar.getName(), startTime);
 
       for (const empty of results) {
-        addLogRow(logSheet, {
-          type: 'EMPTY_FOLDER',
-          currentName: empty.name,
-          newName: '',
-          parentFolder: empty.path,
-          status: 'FLAGGED'
-        });
+        efSheet.appendRow([empty.name, empty.path, 'FLAGGED', scannedAt]);
         emptyCount++;
         Logger.log(`EMPTY: ${empty.path}/${empty.name}`);
       }
     }
 
     Logger.log(`\nScan complete. Found ${emptyCount} empty folders.`);
-    Logger.log('Review the log sheet. Delete empty folders manually or leave them.');
+    Logger.log('Review the EMPTY_FOLDERS sheet. Delete empty folders manually or leave them.');
 
     if (emptyCount > 0) {
       SpreadsheetApp.getUi().alert(
-        `Found ${emptyCount} empty folders.\n\nCheck the log sheet for the full list.`
+        `Found ${emptyCount} empty folders.\n\nCheck the EMPTY_FOLDERS sheet for the full list.`
       );
     } else {
       SpreadsheetApp.getUi().alert('No empty folders found. Your Drive looks clean.');
@@ -4727,6 +4771,7 @@ function resetAll() {
     const sheetNames = [LOG_SHEET_NAME, INVENTORY_SHEET_NAME, ORG_PLAN_SHEET_NAME,
                         RENAME_APPROVAL_SHEET, CLASSIFICATION_SHEET_NAME,
                         FOLDER_CLASSIFICATION_SHEET, DUPLICATES_SHEET, RUN_SUMMARY_SHEET,
+                        EMPTY_FOLDERS_SHEET,
                         INBOX_PLAN_SHEET, INBOX_HISTORY_SHEET];
 
     for (const name of sheetNames) {
@@ -4989,7 +5034,9 @@ function scanInbox() {
       const planRows = [];
       for (let j = 0; j < classifiedRows.length; j++) {
         const cr = classifiedRows[j];
-        const file = batch[j];
+        // Match by file ID (raw index 13), never by position
+        const file = batch.find(b => b.id === cr[13]);
+        if (!file) { Logger.log(`Inbox: no batch match for ID ${cr[13]}, skipped`); continue; }
         // classifyBatch raw output order: [0]Name [1]Pillar [2]SubCat [3]TargetPath
         //   [4]Confidence [5]Entity [6]Year [7]Note [8]AgeFlag ...
         const pillar = cr[1] || '0_NEEDS_REVIEW';
@@ -5005,9 +5052,10 @@ function scanInbox() {
         const formattedName = generateFileName(currentName, file.mimeType);
         const newName = (formattedName !== currentName) ? formattedName : '';
 
-        // Graduated confidence: high → APPROVED, medium → PENDING (opt in)
+        // Graduated confidence: high → APPROVED, medium or staging → PENDING (opt in)
         const confNum = parseInt(confidence, 10) || 0;
-        const rowStatus = confNum >= CONF_AUTO_APPROVE ? 'APPROVED' : 'PENDING';
+        const isStaging = (pillar === '0_NEEDS_REVIEW' || pillar === '00_PENDING_DELETION');
+        const rowStatus = (!isStaging && confNum >= CONF_AUTO_APPROVE) ? 'APPROVED' : 'PENDING';
 
         planRows.push([
           currentName,
@@ -5165,7 +5213,7 @@ function executeInboxPlan() {
         // Capture origin for undo, then move to destination folder
         const inboxParents = file.getParents();
         const fromParentId = inboxParents.hasNext() ? inboxParents.next().getId() : getRootFolderId_();
-        const destFolder = ensureFolderPath(destination);
+        const destFolder = ensureFolderPath(destination, getRunId_('INBOX_RUN_ID'));
         file.moveTo(destFolder);
         movedCount++;
         addMoveLog_(getRunId_('INBOX_RUN_ID'), 'MOVE_FILE', fileName, fileId, fromParentId, destination, '', '');
@@ -5298,6 +5346,7 @@ function onOpen() {
   menu.addItem('Setup: Set Root Folder', 'setupRootFolder');
   menu.addItem('Setup: Set Sub-Folder Threshold', 'setupThreshold');
   menu.addItem('Setup: Set Age Cutoff', 'setupAgeCutoff');
+  menu.addItem('Setup: Toggle Age Routing to Review', 'toggleAgeRouting');
   menu.addItem('Setup: Toggle Test Mode', 'toggleTestMode');
   menu.addSeparator();
 
