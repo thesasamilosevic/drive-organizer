@@ -38,36 +38,36 @@
  */
 const PILLAR_ANCHORS = {
   // MIND
-  '1.0_MIND': { description: 'Inner clarity and self-direction. Includes: life reflections, vision boards, journaling templates, intention-setting docs, life design notes. Does NOT include: coaching program materials (1.2), any recurring reviews — daily, weekly, monthly, quarterly, annual (1.3), workout or nutrition plans (2.0), personal logistics (3.1), product assets for distribution (4.4).' },
+  '1.0_MIND': { description: 'Inner clarity and self-direction. Includes: life reflections, vision boards, journaling templates, intention-setting docs, life design notes. Does NOT include: coaching program materials (1.2), any recurring reviews — daily, weekly, monthly, quarterly, annual (1.3), workout or nutrition plans (2.0), personal logistics (3.1), product assets for distribution (4.3).' },
   '1.1_CURRENT_SELF': { description: 'Snapshot of who you are right now, plus educational background. Includes: personality tests, values inventories, belief audits, skills assessments, identity statements, academic and educational materials (university coursework, certifications, completed formal education). Does NOT include: goal-setting or future-vision docs (1.2), routines or systems (1.3), CVs or resumes (4.1), active coaching programs (1.2). Boundary: completed academic work and education belongs here as part of identity. Active personal growth coaching goes in 1.2.' },
-  '1.2_FLOURISHING_SELF': { description: 'Vision of who you are growing into, and the coaching programs supporting that growth. Each program gets its own subfolder. Includes: coaching program materials, psychotherapy notes, personal development workbooks, goal-setting frameworks, transformation tracking. Does NOT include: files mentioning "partner" that came from a coaching program — those stay here even if the name says "partner." Business leadership development (4.2), content shoots from events (4.3), product files for distribution (4.4), academic coursework (1.1). Boundary: if CONSUMING material as a participant, it goes here. If you CREATED it as a product, it goes in 4.4.' },
-  '1.3_SYSTEMS_&_STRUCTURES': { description: 'Routines, frameworks, protocols, and ALL recurring reviews. Includes: daily reviews, weekly reviews, monthly reviews, quarterly reviews, annual reviews, morning and evening routines, annual planning frameworks, habit trackers, knowledge management docs, personal user manuals, time-blocking templates. Does NOT include: business SOPs (4.1), marketing systems (4.6), financial tracking (4.9), coaching frameworks being learned (1.2), one-off life reflections (1.0). Boundary: if it runs on a schedule or follows a repeating template, it belongs here. One-off reflections go in 1.0.' },
+  '1.2_FLOURISHING_SELF': { description: 'Vision of who you are growing into, and the coaching programs supporting that growth. Each program gets its own subfolder. Includes: coaching program materials, psychotherapy notes, personal development workbooks, goal-setting frameworks, transformation tracking. Does NOT include: files mentioning "partner" that came from a coaching program — those stay here even if the name says "partner." Business leadership development (4.2), content shoots from events (4.5), product files for distribution (4.3), academic coursework (1.1). Boundary: if CONSUMING material as a participant, it goes here. If you CREATED it as a product, it goes in 4.3.' },
+  '1.3_SYSTEMS_&_STRUCTURES': { description: 'Routines, frameworks, protocols, and ALL recurring reviews. Includes: daily reviews, weekly reviews, monthly reviews, quarterly reviews, annual reviews, morning and evening routines, annual planning frameworks, habit trackers, knowledge management docs, personal user manuals, time-blocking templates. Does NOT include: business SOPs (4.8), marketing systems (4.4), financial tracking (4.9), coaching frameworks being learned (1.2), one-off life reflections (1.0). Boundary: if it runs on a schedule or follows a repeating template, it belongs here. One-off reflections go in 1.0.' },
 
   // BODY
   '2.0_BODY': { description: 'Master pillar for physical health and energy. Files here span eating, recovery, and movement together. Includes: general wellness resources, holistic health articles, energy management notes. Does NOT include: specific meal plans (2.1), doctor records or sleep protocols (2.2), workout plans (2.3), mental health or therapy notes (1.2).' },
-  '2.1_EATING_&_NUTRITION': { description: 'Food, supplements, and nutritional strategy. Includes: meal plans, grocery lists, personal recipes, supplement protocols, nutrition research, food journals, dietary guidelines, food sensitivity results. Does NOT include: recipe files packaged as a product for distribution (4.4), restaurant or food travel content (3.4).' },
+  '2.1_EATING_&_NUTRITION': { description: 'Food, supplements, and nutritional strategy. Includes: meal plans, grocery lists, personal recipes, supplement protocols, nutrition research, food journals, dietary guidelines, food sensitivity results. Does NOT include: recipe files packaged as a product for distribution (4.3), restaurant or food travel content (3.4).' },
   '2.2_REST_&_RECOVERY': { description: 'Where the body rebuilds. Sleep, stress management, medical care, recovery. Includes: sleep rituals, recovery routines, health appointments, physician notes, lab results, prescriptions, physiotherapy notes, rehabilitation course materials, progress photos, illness logs. Does NOT include: workout plans (2.3), mental health therapy (1.2), health insurance claims (4.9). Boundary: repairing, healing, or resting the body goes here. Building strength or fitness goes in 2.3.' },
-  '2.3_MOVEMENT': { description: 'Keeping the body strong and mobile. Includes: workout programs, training splits, mobility routines, stretching protocols, fitness logs, exercise notes, gym tracking, cardio logs. Does NOT include: physiotherapy or rehab (2.2), sports hobbies or recreation leagues (3.4), business B-roll of physical activities (4.3).' },
+  '2.3_MOVEMENT': { description: 'Keeping the body strong and mobile. Includes: workout programs, training splits, mobility routines, stretching protocols, fitness logs, exercise notes, gym tracking, cardio logs. Does NOT include: physiotherapy or rehab (2.2), sports hobbies or recreation leagues (3.4), business B-roll of physical activities (4.5).' },
 
   // SOUL
   '3.0_SOUL': { description: 'Master pillar for personal life beyond work. Relationships, hobbies, wealth, life admin. Files here span multiple Soul sub-pillars. Includes: life balance reflections, gratitude journals, life satisfaction assessments. Does NOT include: work or business files (4.0+), coaching or personal development (1.2), health files (2.0+).' },
-  '3.1_PERSONAL_ADMIN': { description: 'Logistics of daily personal life. Includes: housing documents (leases, utility bills, maintenance), vehicle records, personal passwords and account lists, personal legal documents (will, power of attorney), ID and passport scans, personal keepsakes. Does NOT include: business legal documents (4.1), investments or wealth strategy (3.5), health insurance or medical billing (4.9 or 2.2), branding or design assets (4.5).' },
-  '3.2_COMMUNITY': { description: 'Personal relationships and network. Not professional contacts. Includes: notes on friends and family, personal network maps, connection tracking, community involvement, friendship milestones. Does NOT include: romantic partner files (3.3), client relationships (4.8), team or employee relationships (4.2), real estate (3.5), housing docs (3.1).' },
-  '3.3_PARTNER': { description: 'Romantic relationship. Shared vision, values, goals, and personal media between partners. Includes: partner values exercises (created personally, not from coaching), relationship vision docs, shared goal trackers, couple milestones, relationship photos and personal media, date planning, love language notes. Does NOT include: coaching program worksheets mentioning "partner" — if from any coaching curriculum, it stays in 1.2. Business partnership agreements (4.1). Client files (4.8). Friendship files (3.2). Boundary: the word "partner" in a file name does NOT automatically mean it belongs here. Check the folder path — if inside a coaching program folder, it is a coaching exercise and stays in 1.2.' },
-  '3.4_TRAVEL_&_HOBBIES': { description: 'Exploration, play, and creative hobbies outside work. Includes: travel itineraries, trip planning, packing lists, hobby project files (DJing, music production, playlists), bucket lists, adventure logs, soundscape collections. Does NOT include: business content shoots at travel locations (4.3), business travel expenses (4.9), wellness retreats focused on health (2.2).' },
+  '3.1_PERSONAL_ADMIN': { description: 'Logistics of daily personal life. Includes: housing documents (leases, utility bills, maintenance), vehicle records, personal passwords and account lists, personal legal documents (will, power of attorney), ID and passport scans, personal keepsakes. Does NOT include: business legal documents (4.1), investments or wealth strategy (3.5), health insurance or medical billing (4.9 or 2.2), branding or design assets (4.4).' },
+  '3.2_COMMUNITY_&_FAITH': { description: 'Personal relationships and network. Not professional contacts. Includes: notes on friends and family, personal network maps, connection tracking, community involvement, friendship milestones. Does NOT include: romantic partner files (3.3), client relationships (4.7), team or employee relationships (4.2), real estate (3.5), housing docs (3.1).' },
+  '3.3_PARTNER': { description: 'Romantic relationship. Shared vision, values, goals, and personal media between partners. Includes: partner values exercises (created personally, not from coaching), relationship vision docs, shared goal trackers, couple milestones, relationship photos and personal media, date planning, love language notes. Does NOT include: coaching program worksheets mentioning "partner" — if from any coaching curriculum, it stays in 1.2. Business partnership agreements (4.1). Client files (4.7). Friendship files (3.2). Boundary: the word "partner" in a file name does NOT automatically mean it belongs here. Check the folder path — if inside a coaching program folder, it is a coaching exercise and stays in 1.2.' },
+  '3.4_TRAVEL_&_LIFESTYLE': { description: 'Exploration, play, and creative hobbies outside work. Includes: travel itineraries, trip planning, packing lists, hobby project files (DJing, music production, playlists), bucket lists, adventure logs, soundscape collections. Does NOT include: business content shoots at travel locations (4.5), business travel expenses (4.9), wellness retreats focused on health (2.2).' },
   '3.5_WEALTH': { description: 'Personal financial freedom and long-term stability. Includes: investment portfolio docs, real estate documents, wealth strategy notes, net worth tracking, passive income planning, personal financial goals, retirement planning. Does NOT include: business invoices or accounting (4.9), business bank statements (4.9), personal lease as a tenant (3.1). Boundary: personal wealth growth and investment strategy goes here. Business revenue, expenses, or tax records go in 4.9.' },
 
   // PURPOSE
-  '4.0_PURPOSE': { description: 'Master pillar for career, business, and professional craft. Files here span multiple work sub-pillars. Includes: career vision docs, general work reflections, purpose statements. Does NOT include: personal development or coaching (1.2), personal admin (3.1), personal financial planning (3.5).' },
-  '4.1_BUSINESS_ADMIN': { description: 'Operational backbone. Legal, administrative, and structural documents for running business entities. Includes: incorporation documents, legal agreements, meeting notes, AI training materials, CVs, corporate records (tax slips, legal docs, accounts), operational program records (operator agreements, wage subsidies, health and safety, workers comp, profit tracking, team training docs). Does NOT include: recruiting or interviews (4.2), marketing or sales materials (4.6, 4.7), client folders (4.8), invoices or tax records (4.9), personal admin (3.1). Boundary: legal structure and operations go here. Money flowing in or out goes in 4.9. People management goes in 4.2.' },
-  '4.2_LEADERSHIP': { description: 'Guiding yourself and others. People development, team building, recruiting. Includes: coaching frameworks for team members, leadership notes, team tools, recruiting materials, interview templates, employee onboarding guides, mentorship notes. Does NOT include: client management (4.8 — clients are not team members), business operations docs (4.1), sales conversations (4.7), payroll or financial records (4.9), personal coaching programs (1.2). Boundary: developing, hiring, or leading team members goes here. Serving clients goes in 4.8. Personal growth coaching goes in 1.2.' },
-  '4.3_CONTENT_&_RESEARCH': { description: 'Creative lab. Where raw content is created and captured before becoming a product or marketing material. Includes: photo and video shoots, social media visuals, content creation projects, research notes, Zoom recording assets, B-roll footage, preset and LUT packs, bloopers and final cuts, content incubator materials, media assets for business. Does NOT include: finished products for distribution (4.4), logos and fonts (4.5), marketing strategy docs (4.6), personal hobby or travel photos (3.4), partner relationship photos (3.3), coaching materials consumed as a student (1.2), academic coursework (1.1). Boundary: if you CREATED it as business content, it goes here. If CONSUMING as a student, it goes in 1.2. If it is formal academic work, it goes in 1.1. If packaged for sale, it goes in 4.4.' },
-  '4.4_PRODUCT_&_DISTRIBUTION': { description: 'Where ideas become tangible offerings. Finished products and distribution systems. Includes: template assets, recipe or resource files packaged for distribution, tutorial videos, production files, offer maps, product launch checklists. Does NOT include: raw content or shoots (4.3), brand guidelines or logos (4.5), marketing campaigns (4.6), sales scripts (4.7), completed education courses (1.1). Boundary: if it IS the product or directly supports delivering it, it goes here. If it PROMOTES the product, it goes in 4.6. If it is raw content not yet packaged, it goes in 4.3.' },
-  '4.5_BRANDING': { description: 'Visual identity and brand presentation. Includes: logos (all versions), fonts, banners, design assets, brand guidelines, color palettes, mood boards, visual identity documents, brand kit assets. Does NOT include: social media content for posts (4.3), marketing copy or campaigns (4.6), client-specific branding work (4.8 under client folder).' },
-  '4.6_MARKETING': { description: 'Getting work in front of the right people. Campaigns, funnels, audience strategy. Includes: campaign plans, funnel documents, audience strategy, email marketing templates, ad copy, social media strategy docs (the strategy, not visuals), analytics reports, promotional materials. Does NOT include: raw creative assets (4.3), sales scripts or calls (4.7), logos (4.5), client deliverables (4.8). Boundary: marketing attracts attention and generates interest. Sales closes the deal. Reaching people = marketing. Converting a specific prospect = sales (4.7).' },
-  '4.7_SALES': { description: 'Converting interest into commitment. Includes: sales scripts, call recordings and notes, pipeline tracking, proposal templates, pricing documents, negotiation notes, follow-up templates, close rate tracking. Does NOT include: marketing campaigns (4.6), client onboarding after the sale (4.8), invoices or payment records (4.9), general business strategy (4.1). Boundary: once a prospect becomes a client, their files move to 4.8. Sales is the pipeline before conversion.' },
-  '4.8_CLIENT_MANAGEMENT': { description: 'Working relationship with active clients. Each client gets a FIRSTNAME_LASTNAME subfolder. Client folders hold project files, deliverables, contracts, and communication — but NOT financial records. Includes: onboarding documents, project files, contracts, communication logs, deliverables, media, logos, creative assets, shared access folders. Does NOT include: recruiting or team files (4.2 — employees are not clients), sales materials before conversion (4.7), invoices and financial records (4.9 — all financial records go there for tax reconciliation). Boundary: client folders hold the working relationship. Financial records (invoices, payments, commissions) go in 4.9 under the appropriate fiscal year.' },
-  '4.9_FINANCIALS': { description: 'ALL business financial records in one place, organized by fiscal year for tax reconciliation. Includes: all invoices (general business AND client-specific), bank statements by year, credit card statements, tax records, cash receipts, bookkeeping exports, accounting software backups, insurance claims, bank agreements, financial templates, expense reports, year folders. Does NOT include: personal investments (3.5), personal expense tracking (3.1), operational payroll and wage subsidy docs (4.1). Boundary: every financial record ends up here, including client invoices. Client folders in 4.8 hold projects and deliverables. Financial records live here for accounting and tax purposes.' },
+  '4.0_PURPOSE': { description: 'Master pillar for career, business and professional craft. Files here span several work sub-pillars. Includes: career vision docs, purpose statements, business direction, work reflections that cover more than one area. Does NOT include: personal growth or coaching (1.2), personal admin (3.1), personal investing (3.5). Boundary: if a file clearly belongs to one work area, it goes in that sub-pillar, not here.' },
+  '4.1_BUSINESS_ADMIN': { description: 'Legal and structural backbone of the business entities. Includes: incorporation documents, legal agreements and contracts, government filings and compliance, corporate records, employee tax slips, program records (operator agreements, wage subsidies, health and safety), CVs. Does NOT include: SOPs, tools, automations, AI context or contractor briefs (4.8), recruiting (4.2), client folders (4.7), invoices, statements or tax records (4.9), personal admin (3.1). Boundary: what the business legally is and must keep on file goes here. How it runs day to day goes in 4.8. Money in or out goes in 4.9.' },
+  '4.2_LEADERSHIP': { description: 'Guiding yourself and others. Vision, culture, hiring and team development. Includes: company vision, mission and values, strategy frameworks, team culture and standards, coaching frameworks, recruiting materials, interview templates, team integration guides, team meeting recordings. Does NOT include: client work (4.7, clients are not team members), contractor briefs and SOPs (4.8), legal records (4.1), payroll records (4.9), personal coaching programs (1.2). Boundary: developing, hiring or leading team members goes here. Serving clients goes in 4.7. Personal growth goes in 1.2.' },
+  '4.3_OFFERS': { description: 'What the business sells and the product itself. Includes: offer catalogue and package docs, pricing and scope definitions, product templates and build assets (icons, banners, module assets), product releases and snapshots, product tutorials, resource vaults packaged as product, product research and references, apparel product design. Does NOT include: client-specific delivery files (4.7), brand identity or campaigns (4.4), raw content (4.5), sales scripts (4.6), courses taken as a student (1.1, 1.2). Boundary: if it IS the product or defines what is sold, it goes here. If it fulfils the product for a specific client, 4.7. If it promotes it, 4.4.' },
+  '4.4_MARKETING': { description: 'Getting the work in front of the right people, including the brand. Includes: brand identity (logos, fonts, colour palettes, banners, brand guidelines, brand kits), funnels and landing pages, campaign plans, ad copy, lead magnets, email marketing templates, audience strategy, flyers and marketing materials, marketing metrics. Does NOT include: raw or published content (4.5), sales scripts, contact lists or calls (4.6), client deliverables (4.7). Boundary: marketing attracts attention and builds the brand. Converting a specific prospect is sales (4.6). Content made to share ideas goes in 4.5. Brand files sit in the BRANDING subfolder.' },
+  '4.5_CONTENT': { description: 'Creative studio. Content created and captured before and after publishing. Includes: photo and video shoots, B-roll, social media visuals and thumbnails, scripts and voice guides, content pillars, presets and LUT packs, edits, bloopers and finals, content research, content incubator materials, business media and before-and-after photos. Does NOT include: brand identity files (4.4), product assets (4.3), client content work (4.7), team meeting recordings (4.2), personal hobby or travel photos (3.4), partner photos (3.3), academic coursework (1.1), courses consumed as a student (1.2). Boundary: if you CREATED it to share your work publicly, it goes here. If it is the product, 4.3. If it directly promotes an offer (ad, funnel), 4.4.' },
+  '4.6_SALES': { description: 'Converting interest into clients. Includes: sales scripts, call recordings and notes, pipeline tracking, contact and network lists, leads lists, pitch decks and one-pagers, proposals, references, sales training resources. Does NOT include: marketing campaigns (4.4), client work after the sale (4.7), invoices or payments (4.9), offer definitions and pricing (4.3). Boundary: once a prospect becomes a client, their files move to 4.7. Sales is everything before the client signs.' },
+  '4.7_DELIVERY': { description: 'Fulfilling what was sold, client by client. Each client gets a FIRSTNAME_LASTNAME folder under CLIENTS. Includes: client project files, deliverables, client contracts and agreements, integration and off-boarding docs, client meeting recordings and notes, delivery playbooks, production planners, jobsite materials, client email templates, case studies. Does NOT include: what is sold or product builds (4.3), sales before conversion (4.6), recruiting or team files (4.2), invoices and payments (4.9). Boundary: client folders hold the working relationship. Every financial record, client invoices included, goes in 4.9 under its year.' },
+  '4.8_OPERATIONS': { description: 'How the business runs day to day: systems, tools, automations and contractors. Includes: SOPs and checklists, software stack docs and tool settings, automation scripts (Apps Script, Zapier, scheduled tasks), AI context docs and assistant instructions, prompt libraries, VA and contractor briefs, system maps and audits, tool tutorials. Does NOT include: legal and entity records (4.1), leading or hiring the team (4.2), the product sold to clients (4.3), personal routines and systems (1.3). Boundary: if it explains or automates how work gets done in the business, it goes here. Personal life systems go in 1.3.' },
+  '4.9_FINANCES': { description: 'ALL business financial records in one place, organised by year for tax reconciliation. Includes: all invoices (business and client), receipts, bank and credit card statements, tax records and filings, cash receipts, bookkeeping exports, accounting backups, insurance claims, bank agreements, financial templates, commission tracking, financial models and calculators. Does NOT include: personal investments (3.5), personal spending or personal tax (3.5), payroll and wage subsidy program records (4.1). Boundary: every business financial record ends up here, client invoices included. Client folders in 4.7 hold the work, not the money.' },
 
   // SYSTEM
   '0_NEEDS_REVIEW': { description: 'Holding area for files the system cannot confidently classify. Nothing stays permanently. Includes: files below 70% confidence, ambiguous names spanning multiple pillars, old account files needing manual sorting, age-flagged files. Does NOT include: duplicates or obsolete files (00_PENDING_DELETION), files with messy names but clear classification from folder context.' },
@@ -133,21 +133,21 @@ const KNOWN_SUBFOLDERS = {
   '2.2_REST_&_RECOVERY': ['PROGRESS_PHOTOS', 'MEDICAL_RECORDS', 'REHAB_COURSE'],
   '2.3_MOVEMENT': [],
   '3.0_SOUL': [],
-  '3.1_PERSONAL_ADMIN': ['HOUSING_DOCUMENTS', 'VEHICLES'],
-  '3.2_COMMUNITY': [],
+  '3.1_PERSONAL_ADMIN': ['VEHICLES'],
+  '3.2_COMMUNITY_&_FAITH': [],
   '3.3_PARTNER': [],
-  '3.4_TRAVEL_&_HOBBIES': ['MUSIC_PROJECTS', 'TRIP_PLANNING'],
-  '3.5_WEALTH': ['REAL_ESTATE', 'PHOTOS'],
+  '3.4_TRAVEL_&_LIFESTYLE': ['MUSIC_PROJECTS', 'TRIP_PLANNING'],
+  '3.5_WEALTH': ['PERSONAL_FINANCES', 'INVESTMENTS', 'REAL_ESTATE'],
   '4.0_PURPOSE': [],
-  '4.1_BUSINESS_ADMIN': ['AI_TRNG', 'CV_DRAFTS', 'COMPANY_NAME_INC', 'OPERATING_PROGRAM_NAME'],
-  '4.2_LEADERSHIP': ['RECRUITING'],
-  '4.3_CONTENT_&_RESEARCH': ['CNTNT_SHOOTS', 'ZOOM_REC_ASSETS', 'SOCIAL_MEDIA_PHOTOS', 'SOCIAL_MEDIA_VISUALS'],
-  '4.4_PRODUCT_&_DISTRIBUTION': ['NOTION_ASSETS', 'PRODUCT_ASSETS', 'TUTORIAL_VIDS'],
-  '4.5_BRANDING': ['LOGOS', 'FONTS', 'BANNERS', 'ASSETS'],
-  '4.6_MARKETING': ['CAMPAIGNS'],
-  '4.7_SALES': ['PIPELINE'],
-  '4.8_CLIENT_MANAGEMENT': ['CLIENT_FIRSTNAME_LASTNAME'],
-  '4.9_FINANCIALS': ['CLIENT_INV', 'UTILITY_BILLS', 'INSURANCE_CLAIMS', 'BANK_AGREEMENTS', 'FIN_TMPL'],
+  '4.1_BUSINESS_ADMIN': ['CV_DRAFTS', 'COMPANY_NAME_INC', 'OPERATING_PROGRAM_NAME'],
+  '4.2_LEADERSHIP': ['RECRUITING', 'FRAMEWORKS', 'TEAM_TOOLS'],
+  '4.3_OFFERS': ['NOTION_ASSETS', 'PRODUCT_ASSETS', 'TUTORIAL_VIDEOS'],
+  '4.4_MARKETING': ['BRANDING', 'FUNNELS', 'CAMPAIGNS', 'AUDIENCE_STRATEGY'],
+  '4.5_CONTENT': ['CONTENT_SHOOTS', 'ZOOM_REC_ASSETS', 'SOCIAL_MEDIA_PHOTOS', 'SOCIAL_MEDIA_VISUALS'],
+  '4.6_SALES': ['NETWORK', 'SALES_SCRIPTS', 'CALLS_AND_NOTES'],
+  '4.7_DELIVERY': ['CLIENTS'],
+  '4.8_OPERATIONS': ['SOPS', 'AI_CONTEXT', 'AUTOMATIONS', 'CONTRACTORS'],
+  '4.9_FINANCES': ['CLIENT_INVOICES', 'UTILITY_BILLS', 'INSURANCE_CLAIMS', 'BANK_AGREEMENTS', 'FINANCIAL_TEMPLATES', 'TAX_RECORDS'],
   '0_NEEDS_REVIEW': [],
   '00_PENDING_DELETION': []
 };
@@ -163,10 +163,11 @@ const KNOWN_SUBFOLDERS = {
  *   'category_year'       — Pillar / subCategory / YEAR
  *   'category_entity_year'— Pillar / subCategory / ENTITY / YEAR
  *   'year_entity'         — Pillar / YEAR / ENTITY (year comes before entity)
+ *   'category_entity'     — Pillar / subCategory / ENTITY (4.7 clients: CLIENTS/FIRSTNAME_LASTNAME)
  *
  * "entity" means the natural grouping for that context:
  *   - UTILITY_BILLS → provider (e.g., BELL, HYDRO_ONE)
- *   - CLIENT_INV → client name (JANE_DOE)
+ *   - CLIENT_INVOICES → client name (JANE_DOE)
  *   - EDUCATION → institution (STATE_UNI, ART_SCHOOL)
  *   - PROGRESS_PHOTOS → just year (no entity needed)
  *   - REAL_ESTATE → property or deal name
@@ -192,22 +193,22 @@ const DEPTH_RULES = {
   // SOUL — mostly shallow, WEALTH gets year
   '3.0_SOUL':                 { pattern: 'flat' },
   '3.1_PERSONAL_ADMIN':       { pattern: 'flat' },
-  '3.2_COMMUNITY':            { pattern: 'flat' },
+  '3.2_COMMUNITY_&_FAITH':            { pattern: 'flat' },
   '3.3_PARTNER':              { pattern: 'flat' },
-  '3.4_TRAVEL_&_HOBBIES':     { pattern: 'flat' },
+  '3.4_TRAVEL_&_LIFESTYLE':     { pattern: 'flat' },
   '3.5_WEALTH':               { pattern: 'category_year', entityLabel: null },
 
   // PURPOSE — deeper organization
   '4.0_PURPOSE':              { pattern: 'flat' },
   '4.1_BUSINESS_ADMIN':       { pattern: 'category_year', entityLabel: null },
   '4.2_LEADERSHIP':           { pattern: 'category_year', entityLabel: null },
-  '4.3_CONTENT_&_RESEARCH':   { pattern: 'category_year', entityLabel: null },
-  '4.4_PRODUCT_&_DISTRIBUTION': { pattern: 'category_year', entityLabel: null },
-  '4.5_BRANDING':             { pattern: 'flat' },
-  '4.6_MARKETING':            { pattern: 'flat' },
-  '4.7_SALES':                { pattern: 'flat' },
-  '4.8_CLIENT_MANAGEMENT':    { pattern: 'year_entity', entityLabel: 'client' },
-  '4.9_FINANCIALS':           { pattern: 'category_entity_year', entityLabel: 'provider_or_client' },
+  '4.3_OFFERS':               { pattern: 'category_year', entityLabel: null },
+  '4.4_MARKETING':            { pattern: 'flat' },
+  '4.5_CONTENT':              { pattern: 'category_year', entityLabel: null },
+  '4.6_SALES':                { pattern: 'flat' },
+  '4.7_DELIVERY':             { pattern: 'category_entity', entityLabel: 'client' },
+  '4.8_OPERATIONS':           { pattern: 'flat' },
+  '4.9_FINANCES':             { pattern: 'category_entity_year', entityLabel: 'provider_or_client' },
 
   // SYSTEM
   '0_NEEDS_REVIEW':           { pattern: 'flat' },
@@ -217,11 +218,11 @@ const DEPTH_RULES = {
 /**
  * Builds the full target path for a file based on its pillar's DEPTH_RULES pattern.
  *
- * @param {string} pillar - e.g. '4.9_FINANCIALS'
+ * @param {string} pillar - e.g. '4.9_FINANCES'
  * @param {string} subCategory - e.g. 'UTILITY_BILLS' or 'ROOT'
  * @param {string|null} entity - e.g. 'BELL' or null if not applicable
  * @param {string|null} year - e.g. '2026' or null if not extractable
- * @returns {string} Full path like '4.9_FINANCIALS/UTILITY_BILLS/BELL/2026'
+ * @returns {string} Full path like '4.9_FINANCES/UTILITY_BILLS/BELL/2026'
  */
 function buildTargetPath(pillar, subCategory, entity, year) {
   const rule = DEPTH_RULES[pillar] || { pattern: 'flat' };
@@ -258,8 +259,18 @@ function buildTargetPath(pillar, subCategory, entity, year) {
       }
       break;
 
+    case 'category_entity':
+      // Pillar / subCategory / ENTITY (4.7 pattern: CLIENTS/FIRSTNAME_LASTNAME)
+      if (subCategory && subCategory !== 'ROOT') {
+        parts.push(subCategory);
+      }
+      if (entity) {
+        parts.push(entity);
+      }
+      break;
+
     case 'year_entity':
-      // Pillar / YEAR / ENTITY (4.8 pattern — year before client)
+      // Pillar / YEAR / ENTITY (year before entity)
       if (year) {
         parts.push(year);
       }
@@ -292,6 +303,8 @@ function buildFolderStructureString() {
       depthHint = ' [DEPTH: subCategory → YEAR]';
     } else if (rule.pattern === 'category_entity_year') {
       depthHint = ` [DEPTH: subCategory → ${(rule.entityLabel || 'ENTITY').toUpperCase()} → YEAR]`;
+    } else if (rule.pattern === 'category_entity') {
+      depthHint = ` [DEPTH: subCategory → ${(rule.entityLabel || 'ENTITY').toUpperCase()}]`;
     } else if (rule.pattern === 'year_entity') {
       depthHint = ` [DEPTH: YEAR → ${(rule.entityLabel || 'ENTITY').toUpperCase()}]`;
     }
@@ -313,7 +326,8 @@ const NAMING_RULES = {
   underscoreSeparation: true,
   noSpaces: true,
   abbreviationsApplied: true,
-  specialCharsAllowed: ['&', '+']
+  specialCharsAllowed: [],  // & becomes AND, # and + are dropped (pillar anchor names keep their &)
+  abbreviationsFor: 'documents'  // folders keep full words; only document names are abbreviated
 };
 
 /**
@@ -1265,7 +1279,7 @@ OUTPUT FIELDS:
    - "KEEP" — a real, current file that belongs somewhere in the structure
    - "DELETE" — a confirmed duplicate ("Copy of..." where original exists), superseded version, zero-byte file, or explicitly obsolete content. Will be staged in 00_PENDING_DELETION for owner review, never auto-deleted.
    - "REVIEW" — genuinely ambiguous: could belong to multiple pillars, or you cannot tell what it is. Will be staged in 0_NEEDS_REVIEW.
-2. A PILLAR — must be a sub-pillar key (e.g., "4.9_FINANCIALS"), NEVER a master pillar (e.g., "4.0_PURPOSE"). Only meaningful when disposition is KEEP.
+2. A PILLAR — must be a sub-pillar key (e.g., "4.9_FINANCES"), NEVER a master pillar (e.g., "4.0_PURPOSE"). Only meaningful when disposition is KEEP.
 3. A SUB-CATEGORY — must be "ROOT" or one of the EXACT subfolder names listed for that pillar below. Do NOT invent new names.
 4. An ENTITY — where applicable, see DEPTH hints in the folder structure below
 5. A YEAR — 4-digit year extracted from the file name, path, or best guess from modified date
@@ -1279,13 +1293,13 @@ ${folderStructure}
 
 DEPTH RULES EXPLAINED:
 - [DEPTH: subCategory → YEAR] means files go into a year folder inside their subcategory. Example: 1.2_FLOURISHING_SELF/COACHING_PROGRAM_A/2025/
-- [DEPTH: subCategory → ENTITY → YEAR] means files go entity-then-year inside their subcategory. Example: 4.9_FINANCIALS/UTILITY_BILLS/BELL/2026/
-- [DEPTH: YEAR → ENTITY] means year comes first, then entity. Example: 4.8_CLIENT_MANAGEMENT/2026/JANE_DOE/
+- [DEPTH: subCategory → ENTITY → YEAR] means files go entity-then-year inside their subcategory. Example: 4.9_FINANCES/UTILITY_BILLS/BELL/2026/
+- [DEPTH: subCategory → CLIENT] means files go into the client's folder inside the subcategory, with no year. Example: 4.7_DELIVERY/CLIENTS/JANE_DOE/
 - Pillars with no DEPTH tag are flat — subCategory is the deepest level.
 
 ENTITY EXTRACTION RULES:
-- For 4.9_FINANCIALS subcategories: entity is the provider or client name. UTILITY_BILLS → extract provider name. CLIENT_INV → extract client name (FIRSTNAME_LASTNAME format).
-- For 4.8_CLIENT_MANAGEMENT: entity is the client name (FIRSTNAME_LASTNAME format from the known subfolder list).
+- For 4.9_FINANCES subcategories: entity is the provider or client name. UTILITY_BILLS → extract provider name. CLIENT_INVOICES → extract client name (FIRSTNAME_LASTNAME format).
+- For 4.7_DELIVERY/CLIENTS: entity is the client name in FIRSTNAME_LASTNAME format. Use an existing client folder name when one matches.
 - For 1.1_CURRENT_SELF/EDUCATION: entity is the institution name (e.g., STATE_UNI).
 - For all other deep pillars: entity is null unless clearly extractable.
 - Entity names should be ALL_CAPS with underscores. Use abbreviations from the naming convention where applicable.
@@ -1309,14 +1323,14 @@ CLASSIFICATION RULES:
 - Files inside named coaching program folders belong to that program regardless of their file name. A file named "PARTNER_6.png" inside a coaching folder is a coaching asset, not a relationship file.
 - Report honest confidence. Do NOT force an unsure file into a pillar with inflated confidence — use disposition "REVIEW" instead. Low-confidence classifications are routed to review automatically.
 - Do NOT mark files as DELETE just because they are old.
-- Year-organized folders in 4.9_FINANCIALS (2019, 2020, 2021, etc.) are valid placement — files already in a year folder under FINANCIALS are correctly placed.
+- Year-organized folders in 4.9_FINANCES (2019, 2020, 2021, etc.) are valid placement — files already in a year folder under FINANCIALS are correctly placed.
 
 Return ONLY a JSON array:
 [
-  {"index": 1, "id": "<the ID given for that file>", "disposition": "KEEP", "pillar": "4.9_FINANCIALS", "subCategory": "UTILITY_BILLS", "entity": "BELL", "year": "2026", "confidence": 90, "note": "", "alreadyPlaced": false},
+  {"index": 1, "id": "<the ID given for that file>", "disposition": "KEEP", "pillar": "4.9_FINANCES", "subCategory": "UTILITY_BILLS", "entity": "BELL", "year": "2026", "confidence": 90, "note": "", "alreadyPlaced": false},
   {"index": 2, "id": "<the ID given for that file>", "disposition": "KEEP", "pillar": "1.2_FLOURISHING_SELF", "subCategory": "COACHING_PROGRAM_A", "entity": null, "year": "2025", "confidence": 95, "note": "Inside coaching folder", "alreadyPlaced": true},
   {"index": 3, "id": "<the ID given for that file>", "disposition": "DELETE", "pillar": "00_PENDING_DELETION", "subCategory": "ROOT", "entity": null, "year": null, "confidence": 97, "note": "Copy of file, original exists", "alreadyPlaced": false},
-  {"index": 4, "id": "<the ID given for that file>", "disposition": "REVIEW", "pillar": "0_NEEDS_REVIEW", "subCategory": "ROOT", "entity": null, "year": null, "confidence": 40, "note": "Image with no context, could be 3.3 or 4.3", "alreadyPlaced": false}
+  {"index": 4, "id": "<the ID given for that file>", "disposition": "REVIEW", "pillar": "0_NEEDS_REVIEW", "subCategory": "ROOT", "entity": null, "year": null, "confidence": 40, "note": "Image with no context, could be 3.3 or 4.5", "alreadyPlaced": false}
 ]
 
 RESPONSE:`;
@@ -1707,7 +1721,7 @@ A folder should move intact when its contents are thematically coherent — they
 OUTPUT FIELDS per folder:
 1. moveIntact — true if the folder is a coherent unit that should move as-is; false if contents are mixed and files need individual sorting
 2. disposition — "KEEP" (normal), "DELETE" (folder is entirely duplicates/obsolete — will be staged in 00_PENDING_DELETION for review, never auto-deleted), or "REVIEW" (cannot tell what this folder is)
-3. pillar — the sub-pillar this folder belongs under (e.g., "4.3_CONTENT_&_RESEARCH"). NEVER a master pillar (1.0/2.0/3.0/4.0). Only meaningful when moveIntact is true and disposition is KEEP.
+3. pillar — the sub-pillar this folder belongs under (e.g., "4.5_CONTENT"). NEVER a master pillar (1.0/2.0/3.0/4.0). Only meaningful when moveIntact is true and disposition is KEEP.
 4. subCategory — "ROOT" (folder lands directly under the pillar) or one of the EXACT subfolder names for that pillar. The folder becomes a child of this location, keeping its own name.
 5. confidence — honest 0-100. You are judging from the folder name and a sample of its file names. Cap at 80 unless the folder name and contents are unambiguous.
 6. note — brief context or warnings
@@ -1730,7 +1744,7 @@ RULES:
 
 Return ONLY a JSON array:
 [
-  {"index": 1, "moveIntact": true, "disposition": "KEEP", "pillar": "4.3_CONTENT_&_RESEARCH", "subCategory": "CNTNT_SHOOTS", "confidence": 85, "note": "Photo shoot folder, coherent"},
+  {"index": 1, "moveIntact": true, "disposition": "KEEP", "pillar": "4.5_CONTENT", "subCategory": "CONTENT_SHOOTS", "confidence": 85, "note": "Photo shoot folder, coherent"},
   {"index": 2, "moveIntact": false, "disposition": "KEEP", "pillar": "0_NEEDS_REVIEW", "subCategory": "ROOT", "confidence": 70, "note": "Mixed contents spanning finance and personal — classify files individually"},
   {"index": 3, "moveIntact": true, "disposition": "REVIEW", "pillar": "0_NEEDS_REVIEW", "subCategory": "ROOT", "confidence": 30, "note": "Cannot determine purpose from name or contents"}
 ]
@@ -3045,6 +3059,7 @@ function suggestFileName(file, originalName, mimeType, parentFolderName) {
 NAMING CONVENTION:
 - ALL_CAPS with underscores between words
 - Apply these abbreviations: ${JSON.stringify(ABBREVIATIONS)}
+- Write & as AND, and drop # and +
 - Keep it concise but descriptive (3-6 words max)
 - Include the file extension if the original has one
 
@@ -3077,6 +3092,8 @@ function generateFileName(originalName, mimeType) {
 
   let formatted = name.toUpperCase();
   formatted = formatted.replace(/^COPY\s+OF\s+/i, '');
+  formatted = formatted.replace(/\s*&\s*/g, ' AND ');
+  formatted = formatted.replace(/[#+'’]/g, '');
 
   // Remove standalone dashes used as separators (" - " → single space)
   formatted = formatted.replace(/\s+[-–—]+\s+/g, ' ');
@@ -3205,12 +3222,11 @@ function findFolderInChildren(parentFolder, name) {
  * Applies naming convention: ALL_CAPS, underscores, abbreviations.
  */
 function applyNamingConvention(name) {
+  // Folder names: full words, no abbreviations (2026-12-19). Pillar anchors keep their exact names.
+  if (PILLAR_ANCHORS[name]) return name;
   let formatted = name.toUpperCase();
-
-  for (const [full, abbr] of Object.entries(ABBREVIATIONS)) {
-    const regex = new RegExp(`\\b${full}\\b`, 'gi');
-    formatted = formatted.replace(regex, abbr);
-  }
+  formatted = formatted.replace(/\s*&\s*/g, ' AND ');
+  formatted = formatted.replace(/[#+'’]/g, '');
 
   formatted = formatted.replace(/\s+/g, '_');
   formatted = formatted.replace(/_+/g, '_');
@@ -3219,7 +3235,7 @@ function applyNamingConvention(name) {
 }
 
 /**
- * Finds a folder by its path (e.g., "4.9_FINANCIALS/TAX_RECORDS").
+ * Finds a folder by its path (e.g., "4.9_FINANCES/TAX_RECORDS").
  */
 function findFolderByPath(path) {
   const rootFolder = DriveApp.getFolderById(getRootFolderId_());
