@@ -433,6 +433,7 @@ function setupRootFolder() {
 
   if (input.toLowerCase() === 'clear') {
     PropertiesService.getUserProperties().deleteProperty('ROOT_FOLDER_ID');
+    SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
     ui.alert('Stored root folder removed. The script will fall back to the hardcoded constant.');
     return;
   }
@@ -442,6 +443,7 @@ function setupRootFolder() {
   if (urlMatch) input = urlMatch[1];
 
   if (input.length < 10) {
+    SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
     ui.alert('That does not look like a valid folder ID. Open the folder in Drive and copy the URL.');
     return;
   }
@@ -450,8 +452,10 @@ function setupRootFolder() {
   try {
     const folder = DriveApp.getFolderById(input);
     PropertiesService.getUserProperties().setProperty('ROOT_FOLDER_ID', input);
+    SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
     ui.alert(`Root folder saved: "${folder.getName()}"\n\nIt lives in your user properties now — script updates will never overwrite it.`);
   } catch (e) {
+    SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
     ui.alert('Could not open that folder. Check the ID and that your account has access to it.');
   }
 }
@@ -477,6 +481,7 @@ function setupThreshold() {
     const num = parseInt(response.getResponseText().trim(), 10);
 
     if (isNaN(num) || num < 2) {
+      SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
       ui.alert('Please enter a valid number (minimum 2).');
       return;
     }
@@ -484,6 +489,7 @@ function setupThreshold() {
     SUBFOLDER_THRESHOLD = num;
     PropertiesService.getUserProperties().setProperty('SUBFOLDER_THRESHOLD', num.toString());
     Logger.log(`Sub-folder threshold set to: ${num}`);
+    SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
     ui.alert(`Threshold set to ${num}.\n\nSub-folders will only be created when ${num} or more files share a category.`);
   }
 }
@@ -526,12 +532,14 @@ function setupAgeCutoff() {
       FILE_AGE_CUTOFF_DATE = null;
       PropertiesService.getUserProperties().deleteProperty('FILE_AGE_CUTOFF');
       Logger.log('Age-based flagging DISABLED');
+      SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
       ui.alert('Age-based flagging has been disabled.');
       return;
     }
 
     const parsed = new Date(dateStr);
     if (isNaN(parsed.getTime())) {
+      SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
       ui.alert('Invalid date format. Please use YYYY-MM-DD (e.g., 2023-01-01).');
       return;
     }
@@ -539,6 +547,7 @@ function setupAgeCutoff() {
     FILE_AGE_CUTOFF_DATE = parsed;
     PropertiesService.getUserProperties().setProperty('FILE_AGE_CUTOFF', dateStr);
     Logger.log(`Age cutoff set to: ${dateStr}`);
+    SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
     ui.alert(`Age cutoff set to ${dateStr}.\n\nFiles last modified before this date will be flagged during Pass 2.`);
   }
 }
@@ -552,12 +561,14 @@ function toggleAgeRouting() {
   const ui = SpreadsheetApp.getUi();
   const props = PropertiesService.getUserProperties();
   const on = props.getProperty('AGE_ROUTES_TO_REVIEW') === 'true';
+  SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
   const resp = ui.alert('Age Routing',
     `Old files currently ${on ? 'ARE' : 'are NOT'} routed to 0_NEEDS_REVIEW.\n\n` +
     'When off, the age flag is a note only and the file is filed by its classification.\n\nTurn routing ' + (on ? 'OFF' : 'ON') + '?',
     ui.ButtonSet.YES_NO);
   if (resp !== ui.Button.YES) return;
   props.setProperty('AGE_ROUTES_TO_REVIEW', on ? 'false' : 'true');
+  SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
   ui.alert(`Age routing is now ${on ? 'OFF' : 'ON'}.`);
 }
 
@@ -589,6 +600,7 @@ function toggleTestMode() {
     TEST_MODE = false;
     props.setProperty('TEST_MODE', 'false');
     props.deleteProperty('TEST_MODE_LIMIT');
+    SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
     ui.alert('Test mode is now OFF. All passes will process every row.');
     Logger.log('Test mode DISABLED');
     return;
@@ -596,6 +608,7 @@ function toggleTestMode() {
 
   const num = parseInt(input, 10);
   if (isNaN(num) || num < 1) {
+    SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
     ui.alert('Enter a valid number (minimum 1) or "off" to disable.');
     return;
   }
@@ -604,6 +617,7 @@ function toggleTestMode() {
   TEST_MODE_LIMIT = num;
   props.setProperty('TEST_MODE', 'true');
   props.setProperty('TEST_MODE_LIMIT', num.toString());
+  SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
   ui.alert(`Test mode ON.\n\nEvery pass will stop after ${num} items.`);
   Logger.log(`Test mode ENABLED — limit: ${num}`);
 }
@@ -905,6 +919,7 @@ function pass1FullScan() {
     Logger.log(`Total folders: ${folderCount}`);
     Logger.log('Review the FULL_INVENTORY sheet, then run Pass 2.');
 
+    SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
     SpreadsheetApp.getUi().alert(
       'Pass 1 Complete',
       `Inventory scan finished.\n\nFiles: ${fileCount}\nFolders: ${folderCount}\n\nReview the FULL_INVENTORY sheet, then run Pass 2.`,
@@ -944,6 +959,7 @@ function resetPass1() {
   PropertiesService.getUserProperties().deleteProperty('SCAN_PATHS');
   clearPass1Triggers_();
   Logger.log('Pass 1 state cleared. You can run a fresh scan now.');
+  SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
   SpreadsheetApp.getUi().alert('Pass 1 state has been reset. Run Pass 1 again for a fresh scan.');
 }
 
@@ -978,6 +994,7 @@ function pass2aClassify() {
     const invSheet = ss.getSheetByName(INVENTORY_SHEET_NAME);
     if (!invSheet || invSheet.getLastRow() < 2) {
       Logger.log('ERROR: No inventory found. Run Pass 1 first.');
+      SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
       SpreadsheetApp.getUi().alert('No inventory found. Run Pass 1 (Full Scan) first.');
       return;
     }
@@ -1170,6 +1187,7 @@ function pass2aClassify() {
     Logger.log(`${files.length} files classified${skippedWithFolder > 0 ? ` (${skippedWithFolder} skipped — moving with their folder)` : ''}.`);
     Logger.log('Now run Pass 2C: Build Organization Plan.');
 
+    SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
     SpreadsheetApp.getUi().alert(
       'File Classification Complete',
       `${files.length} files classified.${skippedWithFolder > 0 ? `\n${skippedWithFolder} files skipped (moving with their folder).` : ''}\n\nNow run "Pass 2C: Build Organization Plan" from the menu.`,
@@ -1415,6 +1433,7 @@ function pass2aClassifyFolders() {
     const invSheet = ss.getSheetByName(INVENTORY_SHEET_NAME);
     if (!invSheet || invSheet.getLastRow() < 2) {
       Logger.log('ERROR: No inventory found. Run Pass 1 first.');
+      SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
       SpreadsheetApp.getUi().alert('No inventory found. Run Pass 1 (Full Scan) first.');
       return;
     }
@@ -1469,6 +1488,7 @@ function pass2aClassifyFolders() {
 
     if (candidates.length === 0) {
       Logger.log('No candidate folders found — everything already lives inside the pillar structure.');
+      SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
       SpreadsheetApp.getUi().alert('No loose folders to classify.\n\nAll folders already live inside the pillar structure. Run "Pass 2B: Classify Files" next.');
       return;
     }
@@ -1597,6 +1617,7 @@ function pass2aClassifyFolders() {
     Logger.log(`${candidates.length} folders classified.`);
     Logger.log('Now run "Pass 2B: Classify Files" — files inside intact-moving folders will be skipped automatically.');
 
+    SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
     SpreadsheetApp.getUi().alert(
       'Folder Classification Complete',
       `${candidates.length} folders classified.\n\nReview the FOLDER_CLASSIFICATIONS sheet, then run "Pass 2B: Classify Files".\n\nFiles inside folders marked "Move Intact = YES" will skip individual classification — they travel with their folder.`,
@@ -1773,6 +1794,7 @@ function pass2bBuildPlan() {
     const classSheet = ss.getSheetByName(CLASSIFICATION_SHEET_NAME);
     if (!classSheet || classSheet.getLastRow() < 2) {
       Logger.log('ERROR: No classifications found. Run Pass 2A first.');
+      SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
       SpreadsheetApp.getUi().alert('No classification data found. Run Pass 2A (Classify) first.');
       return;
     }
@@ -1867,6 +1889,7 @@ function pass2bBuildPlan() {
     Logger.log('All rows default to APPROVED. Delete or reject rows you do NOT want.');
     Logger.log('Then run Pass 3 Execute.');
 
+    SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
     SpreadsheetApp.getUi().alert(
       'Plan Complete',
       `Organization plan built with ${allActions.length} actions.\n\nReview the ORGANIZATION_PLAN sheet, then run Pass 3.`,
@@ -2205,6 +2228,7 @@ function pass3Execute() {
 
     if (!planSheet || planSheet.getLastRow() < 2) {
       Logger.log('ERROR: No organization plan found. Run Pass 2 first.');
+      SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
       SpreadsheetApp.getUi().alert('No organization plan found. Run Pass 2 first.');
       return;
     }
@@ -2470,6 +2494,7 @@ function pass4RenameDryRun() {
     const invSheet = ss.getSheetByName(INVENTORY_SHEET_NAME);
     if (!invSheet || invSheet.getLastRow() < 2) {
       Logger.log('ERROR: No inventory found. Run Pass 1 first.');
+      SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
       SpreadsheetApp.getUi().alert('No inventory found. Run Pass 1 first.');
       return;
     }
@@ -3248,6 +3273,7 @@ function askClaudeToSort_(waiting, label, menuItem) {
     `Then run "${menuItem}" again.`;
   Logger.log(msg);
   try {
+    SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
     SpreadsheetApp.getUi().alert('Claude Sorts Next', msg, SpreadsheetApp.getUi().ButtonSet.OK);
   } catch (e) {
     // Running from a trigger: no UI. The log and the sheet carry the message.
@@ -3292,8 +3318,6 @@ function writeClaudeGuide_() {
       depthText(pillar)
     ]);
   }
-  rows.push(['0_NEEDS_REVIEW', 'Staging for anything unclear. Use disposition REVIEW.', 'ROOT only', 'Flat']);
-  rows.push(['00_PENDING_DELETION', 'Staging for duplicates and obsolete files. Use disposition DELETE. Never auto-deleted.', 'ROOT only', 'Flat']);
   rows.push(['NAMING', 'File names: ALL_CAPS with underscores, & becomes AND, drop # and +, 3 to 6 words, keep the extension. Abbreviations: ' +
     Object.entries(ABBREVIATIONS).map(([k, v]) => `${k}=${v}`).join(', '), '', '']);
 
@@ -3309,6 +3333,7 @@ function writeClaudeGuide_() {
  */
 function clearClaudeQueue() {
   const ui = SpreadsheetApp.getUi();
+  SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
   const answer = ui.alert('Clear Claude Queue',
     'This removes every row and answer in CLAUDE_QUEUE. The next sorting step starts a fresh queue for Claude.\n\nContinue?',
     ui.ButtonSet.YES_NO);
@@ -3316,6 +3341,7 @@ function clearClaudeQueue() {
   const sheet = SpreadsheetApp.getActive().getSheetByName(CLAUDE_QUEUE_SHEET);
   if (sheet) sheet.clear();
   CLAUDE_QUEUE_CACHE_ = null;
+  SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
   ui.alert('CLAUDE_QUEUE cleared.');
 }
 
@@ -4059,6 +4085,7 @@ function undoLastRun() {
   try {
     const sheet = getOrCreateMoveLogSheet_();
     if (sheet.getLastRow() < 4) {
+      SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
       ui.alert('Nothing to undo — the move log is empty.');
       return;
     }
@@ -4080,6 +4107,7 @@ function undoLastRun() {
     }
 
     if (!latestRunId) {
+      SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
       ui.alert('Nothing to undo — every logged run has already been reversed.');
       return;
     }
@@ -4094,6 +4122,7 @@ function undoLastRun() {
     }
 
     const runDate = data[runRows[0]][MLOG.TS];
+    SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
     const confirm = ui.alert(
       'Undo Last Run',
       `Reverse ${runRows.length} actions from run ${latestRunId}\n(executed ${runDate})?\n\nMoves go back to their original location, renames revert, and folders created by the run are trashed if still empty.`,
@@ -4109,6 +4138,7 @@ function undoLastRun() {
     for (let r = runRows.length - 1; r >= 0; r--) {
       if (Date.now() - startTime > MAX_RUN_MS) {
         Logger.log(`Time limit reached. Undone ${undoneCount} so far — run "Undo Last Run" again to continue.`);
+        SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
         ui.alert(`Time limit reached after reversing ${undoneCount} actions.\n\nRun "Undo Last Run" again to continue — already-reversed rows are skipped.`);
         return;
       }
@@ -4179,6 +4209,7 @@ function undoLastRun() {
     Logger.log(`Reversed: ${undoneCount} | Skipped: ${skippedCount} | Errors: ${errorCount}`);
     Logger.log('Tip: run "Scan: Flag Empty Folders" to spot any folders left empty by the undo.');
 
+    SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
     ui.alert(
       'Undo Complete',
       `Reversed: ${undoneCount}\nSkipped: ${skippedCount}\nErrors: ${errorCount}\n\nTip: run "Scan: Flag Empty Folders" to spot folders left empty.`,
@@ -4207,6 +4238,7 @@ function buildRunSummary() {
     const ss = SpreadsheetApp.getActive();
     const logSheet = ss.getSheetByName(MOVE_LOG_SHEET);
     if (!logSheet || logSheet.getLastRow() < 4) {
+      SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
       SpreadsheetApp.getUi().alert('No executed runs found in MOVE_LOG yet. Run Pass 3 first.');
       return;
     }
@@ -4225,6 +4257,7 @@ function buildRunSummary() {
       }
     }
     if (!latestRunId) {
+      SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
       SpreadsheetApp.getUi().alert('No executed runs found in MOVE_LOG yet.');
       return;
     }
@@ -4368,6 +4401,7 @@ function scanDuplicates() {
     const invSheet = ss.getSheetByName(INVENTORY_SHEET_NAME);
     if (!invSheet || invSheet.getLastRow() < 4) {
       Logger.log('ERROR: No inventory found. Run Pass 1 first.');
+      SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
       SpreadsheetApp.getUi().alert('No inventory found. Run Pass 1 (Full Scan) first.');
       return;
     }
@@ -4543,6 +4577,7 @@ function scanDuplicates() {
     dupSheet.setColumnWidth(8, 280);  // File ID
 
     Logger.log(`=== DUPLICATE SCAN COMPLETE: ${flagged.length} duplicates found ===`);
+    SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
     SpreadsheetApp.getUi().alert(
       'Duplicate Scan Complete',
       `${flagged.length} suspected duplicates found (zero API calls).\n\nReview the DUPLICATES sheet:\n— APPROVED rows will be staged in 00_PENDING_DELETION\n— PENDING rows need a look (name pattern matched but size differs)\n\nThen run "Scan: Move Approved Duplicates".`,
@@ -4565,6 +4600,7 @@ function executeDuplicateMoves() {
     const ss = SpreadsheetApp.getActive();
     const dupSheet = ss.getSheetByName(DUPLICATES_SHEET);
     if (!dupSheet || dupSheet.getLastRow() < 5) {
+      SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
       SpreadsheetApp.getUi().alert('No duplicates sheet found. Run "Scan: Find Duplicates" first.');
       return;
     }
@@ -4579,6 +4615,7 @@ function executeDuplicateMoves() {
     for (let i = 4; i < data.length; i++) {
       if (Date.now() - startTime > MAX_RUN_MS) {
         Logger.log(`Time limit reached. Moved ${movedCount} so far — run again to continue.`);
+        SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
         SpreadsheetApp.getUi().alert(`Time limit reached after ${movedCount} moves.\n\nRun "Scan: Move Approved Duplicates" again to continue.`);
         return;
       }
@@ -4608,6 +4645,7 @@ function executeDuplicateMoves() {
 
     endRun_('DUP_RUN_ID');
     Logger.log(`\nStaged: ${movedCount} | Errors: ${errorCount}`);
+    SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
     SpreadsheetApp.getUi().alert(
       'Duplicates Staged',
       `${movedCount} duplicates moved to 00_PENDING_DELETION.\n${errorCount} errors.\n\nNothing was deleted — review the folder and empty it yourself when ready.\n"Undo Last Run" can reverse these moves.`,
@@ -4664,10 +4702,12 @@ function flagEmptyFolders() {
     Logger.log('Review the EMPTY_FOLDERS sheet. Delete empty folders manually or leave them.');
 
     if (emptyCount > 0) {
+      SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
       SpreadsheetApp.getUi().alert(
         `Found ${emptyCount} empty folders.\n\nCheck the EMPTY_FOLDERS sheet for the full list.`
       );
     } else {
+      SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
       SpreadsheetApp.getUi().alert('No empty folders found. Your Drive looks clean.');
     }
   } catch (error) {
@@ -4741,6 +4781,7 @@ function resetAll() {
     }
 
     Logger.log('Reset complete');
+    SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
     SpreadsheetApp.getUi().alert('Everything has been reset. You can start fresh with Pass 1.');
   } catch (error) {
     Logger.log(`ERROR in resetAll: ${error.message}`);
@@ -4879,6 +4920,7 @@ function scanInbox() {
 
     if (files.length === 0) {
       Logger.log('TO_ORGANIZE folder is empty. Nothing to process.');
+      SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
       try { SpreadsheetApp.getUi().alert('The TO_ORGANIZE folder is empty. Drop some files in first.'); } catch (e) {}
       return;
     }
@@ -5128,6 +5170,7 @@ function executeInboxPlan() {
 
     if (!planSheet || planSheet.getLastRow() < 6) {
       Logger.log('No INBOX_PLAN found. Run "Inbox: Scan TO_ORGANIZE" first.');
+      SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
       SpreadsheetApp.getUi().alert('No inbox plan found. Run the inbox scan first.');
       return;
     }
@@ -5251,6 +5294,7 @@ function setupWeeklyInboxScan() {
     .create();
 
   Logger.log('Weekly inbox scan scheduled: every Sunday at 7 AM.');
+  SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
   SpreadsheetApp.getUi().alert('Weekly inbox scan scheduled for every Sunday at 7 AM.\n\nDrop files in the TO_ORGANIZE folder any time during the week.\nThe Sunday scan adds new files to CLAUDE_QUEUE. Ask Claude to "sort my Drive queue", then run "Inbox: Scan TO_ORGANIZE" again.\nReview the INBOX_PLAN sheet during your weekly planning session.\nYou can edit the Destination column before approving if Claude got it wrong.');
 }
 
