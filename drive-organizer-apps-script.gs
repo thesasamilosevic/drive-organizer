@@ -1,6 +1,12 @@
 /**
- * DRIVE ORGANIZER V3 - Google Apps Script
- * Scan-first, intelligence-driven Google Drive organization
+ * DRIVE ORGANIZER V4 - Google Apps Script
+ * Scan-first Google Drive organization: Claude sorts, the script moves.
+ *
+ * V4 split: the script never calls an AI API and needs no API key. Each
+ * sorting step writes the items to the CLAUDE_QUEUE sheet and stops. Claude
+ * (the DRIVE ORGANIZER AGENT skill, through the Google Sheets connector) fills
+ * the answer columns using the rules on the CLAUDE_GUIDE sheet. Run the step
+ * again and the script reads the answers, checks them, and builds the plan.
  *
  * Pass system:
  *   Pass 1:  Full Inventory Scan (every file + folder logged)
@@ -8,7 +14,7 @@
  *   Pass 2B: Classify FILES (content-aware; skips files moving with their folder)
  *   Pass 2C: Build Organization Plan (two sections: folder moves, then files)
  *   Pass 3:  Execute Structure Changes (move/rename/create, all logged for undo)
- *   Pass 4:  File Rename (Mode A mechanical + Mode B AI with approval queue)
+ *   Pass 4:  File Rename (Mode A mechanical + Mode B names Claude suggests, with approval)
  *
  * Design principles:
  *   - Folders first: coherent folders move intact, preserving the owner's mental map
@@ -331,31 +337,12 @@ const NAMING_RULES = {
 };
 
 /**
- * Claude API credentials
- * PREFERRED: set via menu "Setup: Set API Key" — stored in your user properties,
- * survives script re-pastes and Reset All, and never lives in the code.
- * The constant below is only a fallback for hardcoding if you insist.
- * Get API key from: https://console.anthropic.com/account/keys
- */
-const CLAUDE_API_KEY = 'YOUR_CLAUDE_API_KEY_HERE';
-const CLAUDE_MODEL = 'claude-sonnet-5';
-
-/**
  * Root folder ID - all organization happens inside this folder
  * PREFERRED: set via menu "Setup: Set Root Folder" (paste the folder URL or ID).
  * Stored in user properties, survives script re-pastes and Reset All.
  * Get from URL: https://drive.google.com/drive/folders/YOUR_ROOT_FOLDER_ID_HERE
  */
 const ROOT_FOLDER_ID = 'YOUR_ROOT_FOLDER_ID_HERE';
-
-/**
- * Returns the API key: user-properties value first, hardcoded constant as fallback.
- */
-function getApiKey_() {
-  const propKey = PropertiesService.getUserProperties().getProperty('CLAUDE_API_KEY');
-  if (propKey && propKey.length > 10) return propKey;
-  return CLAUDE_API_KEY;
-}
 
 /**
  * Returns the root folder ID: user-properties value first, constant as fallback.
@@ -381,6 +368,8 @@ const MOVE_LOG_SHEET = 'MOVE_LOG';
 const DUPLICATES_SHEET = 'DUPLICATES';
 const RUN_SUMMARY_SHEET = 'RUN_SUMMARY';
 const EMPTY_FOLDERS_SHEET = 'EMPTY_FOLDERS';
+const CLAUDE_QUEUE_SHEET = 'CLAUDE_QUEUE';
+const CLAUDE_GUIDE_SHEET = 'CLAUDE_GUIDE';
 
 /**
  * Graduated confidence thresholds.
@@ -421,42 +410,6 @@ let TEST_MODE_LIMIT = 50;
 // ============================================================================
 // SECTION 1B: SETUP FUNCTIONS
 // ============================================================================
-
-/**
- * Prompts for the Claude API key and stores it in user properties.
- * Survives script re-pastes and Reset All — set it once, forget it.
- */
-function setupApiKey() {
-  const ui = SpreadsheetApp.getUi();
-  const current = PropertiesService.getUserProperties().getProperty('CLAUDE_API_KEY');
-
-  const response = ui.prompt(
-    'Set Claude API Key',
-    `API key is currently: ${current ? 'SET (ending ...' + current.slice(-4) + ')' : 'NOT SET'}\n\n` +
-    'Paste your API key from console.anthropic.com/account/keys.\n' +
-    'It is stored in your Google user properties — not in the code —\n' +
-    'so pasting script updates will never lose it.\n\n' +
-    'Type "clear" to remove the stored key.',
-    ui.ButtonSet.OK_CANCEL
-  );
-
-  if (response.getSelectedButton() !== ui.Button.OK) return;
-  const input = response.getResponseText().trim();
-
-  if (input.toLowerCase() === 'clear') {
-    PropertiesService.getUserProperties().deleteProperty('CLAUDE_API_KEY');
-    ui.alert('Stored API key removed. The script will fall back to the hardcoded constant.');
-    return;
-  }
-
-  if (input.length < 20) {
-    ui.alert('That does not look like a valid API key. Copy it directly from the Anthropic console.');
-    return;
-  }
-
-  PropertiesService.getUserProperties().setProperty('CLAUDE_API_KEY', input);
-  ui.alert('API key saved.\n\nIt lives in your user properties now — script updates will never overwrite it.');
-}
 
 /**
  * Prompts for the root folder (URL or bare ID) and stores it in user properties.
@@ -996,18 +949,18 @@ function resetPass1() {
 
 
 // ============================================================================
-// SECTION 3: PASS 2 - AI CLASSIFICATION + ORGANIZATION PLAN
+// SECTION 3: PASS 2 - CLASSIFICATION (Claude answers) + ORGANIZATION PLAN
 // ============================================================================
 
 /**
  * Classification results sheet name (intermediate step for Pass 2).
- * Stores per-file classification results so the API work can resume.
+ * Stores per-file classification results so the run can resume.
  */
 const CLASSIFICATION_SHEET_NAME = 'FILE_CLASSIFICATIONS';
 
 /**
- * PASS 2A: Classify all files using Claude API.
- * This is the slow part (API calls). It auto-resumes if it hits the time limit.
+ * PASS 2B: Classify all files from Claude's answers.
+ * Claude sorts first (CLAUDE_QUEUE), then this reads the answers. Auto-resumes if it hits the time limit.
  * Results are saved to a FILE_CLASSIFICATIONS sheet row by row.
  *
  * Run this first. Once complete, run Pass 2B to build the organization plan.
@@ -1069,6 +1022,22 @@ function pass2aClassify() {
     // Check if resuming
     const savedIndex = parseInt(props.getProperty('CLASSIFY_INDEX') || '0', 10);
 
+    // V4: Claude sorts first. Queue any file without an answer, then stop until Claude fills them.
+    if (savedIndex === 0) {
+      const toSort = TEST_MODE ? files.slice(0, TEST_MODE_LIMIT) : files;
+      const queue = queueForClaude_('FILE', toSort, f => getContentSnippet_(f.id, f.mimeType), startTime);
+      if (queue.state !== 'READY') {
+        clearPass2aTriggers_();
+        if (queue.state === 'RESUMING') {
+          ScriptApp.newTrigger('pass2aClassify').timeBased().after(60 * 1000).create();
+          Logger.log('Time limit reached while filling CLAUDE_QUEUE. Auto-resuming in ~1 minute.');
+        } else {
+          askClaudeToSort_(queue.waiting, 'files', 'Pass 2B: Classify Files');
+        }
+        return;
+      }
+    }
+
     // Create/prepare classifications sheet
     let classSheet = ss.getSheetByName(CLASSIFICATION_SHEET_NAME);
     if (savedIndex === 0) {
@@ -1100,7 +1069,7 @@ function pass2aClassify() {
         'Folder this file currently sits in',
         'Full current path from root',
         'Full destination path after organization',
-        'AI confidence score (0-100)',
+        'Claude confidence score (0-100)',
         'Google Drive file ID',
         'Google file type',
         'Subfolder within the pillar',
@@ -1191,8 +1160,6 @@ function pass2aClassify() {
         Logger.log(`Classified ${Math.min(i, files.length)} / ${files.length} files`);
       }
 
-      // Pause between batches to avoid rate limits
-      Utilities.sleep(1500);
     }
 
     // Classification complete!
@@ -1220,7 +1187,7 @@ function pass2aClassify() {
 /**
  * Peeks at the first ~300 characters of a Google-native file's content.
  * Returns '' for non-Google files (PDFs, images, videos) or on any access error.
- * Used by classification so the AI reads content instead of guessing from names.
+ * Written to CLAUDE_QUEUE as context so Claude reads content instead of guessing from names.
  */
 function getContentSnippet_(fileId, mimeType) {
   const MAX_CHARS = 300;
@@ -1250,92 +1217,16 @@ function getContentSnippet_(fileId, mimeType) {
 }
 
 /**
- * Classifies a batch of files and returns sheet rows.
- * Uses KNOWN_SUBFOLDERS to constrain sub-category choices.
- * Peeks at content of Google-native files so classification reads, not guesses.
+ * Turns Claude's CLAUDE_QUEUE answers for a batch of files into sheet rows.
+ * Checks every answer: disposition overrides, low confidence to review,
+ * master pillars blocked, sub-categories validated against KNOWN_SUBFOLDERS.
+ * kind is 'FILE' (Pass 2B) or 'INBOX' (inbox scan).
  */
-function classifyBatch(batch, pillarDesc, ageCutoff) {
+function classifyBatch(batch, pillarDesc, ageCutoff, kind) {
   const rows = [];
 
-  const folderStructure = buildFolderStructureString();
-
-  const fileList = batch.map((f, idx) => {
-    const ageFlag = ageCutoff && f.lastModified < ageCutoff;
-    const snippet = getContentSnippet_(f.id, f.mimeType);
-    const contentPart = snippet ? ` | Content: "${snippet}"` : '';
-    return `${idx + 1}. ID: ${f.id} | Name: "${f.name}" | Type: ${f.mimeType} | Folder: "${f.parentFolder}" | Path: "${f.folderPath}" | Modified: ${f.lastModified.toISOString().split('T')[0]}${ageFlag ? ' [OLD FILE]' : ''}${contentPart}`;
-  }).join('\n');
-
-  const prompt = `You are a filing system expert. Classify each file using a TWO-STAGE process:
-
-STAGE 1 — Pick the MASTER PILLAR (1.0 MIND, 2.0 BODY, 3.0 SOUL, or 4.0 PURPOSE) based on the file's content and context. Use the master pillar descriptions to decide which domain the file belongs to.
-
-STAGE 2 — Within that master pillar, pick the specific SUB-PILLAR (e.g., 1.1, 1.2, 2.1, 4.9) that best fits the file. Use the sub-pillar descriptions to narrow down. Then determine the sub-category, entity, and year.
-
-CRITICAL RULE: Files must NEVER be classified to a master pillar directly (1.0_MIND, 2.0_BODY, 3.0_SOUL, 4.0_PURPOSE). These are sorting headers only, not destinations. Every file MUST land in a numbered sub-pillar (1.1, 1.2, 1.3, 2.1, 2.2, 2.3, 3.1-3.5, 4.1-4.9). If you cannot determine the right sub-pillar, use "0_NEEDS_REVIEW".
-
-OUTPUT FIELDS:
-1. A DISPOSITION — triage decision made BEFORE classification:
-   - "KEEP" — a real, current file that belongs somewhere in the structure
-   - "DELETE" — a confirmed duplicate ("Copy of..." where original exists), superseded version, zero-byte file, or explicitly obsolete content. Will be staged in 00_PENDING_DELETION for owner review, never auto-deleted.
-   - "REVIEW" — genuinely ambiguous: could belong to multiple pillars, or you cannot tell what it is. Will be staged in 0_NEEDS_REVIEW.
-2. A PILLAR — must be a sub-pillar key (e.g., "4.9_FINANCES"), NEVER a master pillar (e.g., "4.0_PURPOSE"). Only meaningful when disposition is KEEP.
-3. A SUB-CATEGORY — must be "ROOT" or one of the EXACT subfolder names listed for that pillar below. Do NOT invent new names.
-4. An ENTITY — where applicable, see DEPTH hints in the folder structure below
-5. A YEAR — 4-digit year extracted from the file name, path, or best guess from modified date
-6. A CONFIDENCE — your HONEST confidence 0-100. Do not inflate. Files WITH a Content preview justify higher confidence. Files WITHOUT a preview (PDFs, images, videos) are being judged on name and folder alone — cap confidence at 75 for these unless the name is unambiguous (e.g., "2023_TAX_RETURN.pdf").
-
-PILLAR OPTIONS (with descriptions):
-${JSON.stringify(pillarDesc, null, 2)}
-
-EXISTING SUBFOLDER STRUCTURE (use ONLY these exact names or "ROOT"):
-${folderStructure}
-
-DEPTH RULES EXPLAINED:
-- [DEPTH: subCategory → YEAR] means files go into a year folder inside their subcategory. Example: 1.2_FLOURISHING_SELF/COACHING_PROGRAM_A/2025/
-- [DEPTH: subCategory → ENTITY → YEAR] means files go entity-then-year inside their subcategory. Example: 4.9_FINANCES/UTILITY_BILLS/BELL/2026/
-- [DEPTH: subCategory → CLIENT] means files go into the client's folder inside the subcategory, with no year. Example: 4.7_DELIVERY/CLIENTS/JANE_DOE/
-- Pillars with no DEPTH tag are flat — subCategory is the deepest level.
-
-ENTITY EXTRACTION RULES:
-- For 4.9_FINANCES subcategories: entity is the provider or client name. UTILITY_BILLS → extract provider name. CLIENT_INVOICES → extract client name (FIRSTNAME_LASTNAME format).
-- For 4.7_DELIVERY/CLIENTS: entity is the client name in FIRSTNAME_LASTNAME format. Use an existing client folder name when one matches.
-- For 1.1_CURRENT_SELF/EDUCATION: entity is the institution name (e.g., STATE_UNI).
-- For all other deep pillars: entity is null unless clearly extractable.
-- Entity names should be ALL_CAPS with underscores. Use abbreviations from the naming convention where applicable.
-- If you cannot confidently extract an entity, set it to null. The file will land one tier higher.
-
-YEAR EXTRACTION RULES:
-- Look for 4-digit years (2018-2030) in the file name first, then the folder path.
-- Only use the modified-date year as a fallback for RECURRING or TIME-SENSITIVE documents: financial records, medical records, tax filings, invoices, receipts, pay stubs, insurance documents, annual reports, coaching program materials tied to a specific cohort, client deliverables, and similar docs that accumulate each year and need year-based sorting.
-- Do NOT assign a year to general reference documents, templates, evergreen guides, educational resources, or informational PDFs that have no date in their title. These are timeless and should NOT go in a year folder. Set year to null for these.
-- If the file name contains a person's name but no date, that alone does not justify a year folder. Only assign a year when the content is clearly tied to a specific time period.
-- Year is always a 4-digit string like "2025", never a folder name like "2025_CLIENT_INV".
-
-FILES TO CLASSIFY:
-${fileList}
-
-CLASSIFICATION RULES:
-- Pillar must be one of the exact keys listed above.
-- Sub-category must be either "ROOT" (file goes at the pillar top level) or one of the EXACT subfolder names listed under that pillar. Do NOT invent new category names like "RELATIONSHIP_VISUALS" or "TELECOM_BILLS" — if no subfolder matches, use "ROOT".
-- Weight the Content preview heavily when present — it is the actual file content and beats any guess from the file name.
-- Pay close attention to the file's FOLDER PATH. If a file is already inside a pillar's subfolder hierarchy (2+ levels deep), it was placed there intentionally. Set alreadyPlaced to true.
-- Files inside named coaching program folders belong to that program regardless of their file name. A file named "PARTNER_6.png" inside a coaching folder is a coaching asset, not a relationship file.
-- Report honest confidence. Do NOT force an unsure file into a pillar with inflated confidence — use disposition "REVIEW" instead. Low-confidence classifications are routed to review automatically.
-- Do NOT mark files as DELETE just because they are old.
-- Year-organized folders in 4.9_FINANCES (2019, 2020, 2021, etc.) are valid placement — files already in a year folder under FINANCIALS are correctly placed.
-
-Return ONLY a JSON array:
-[
-  {"index": 1, "id": "<the ID given for that file>", "disposition": "KEEP", "pillar": "4.9_FINANCES", "subCategory": "UTILITY_BILLS", "entity": "BELL", "year": "2026", "confidence": 90, "note": "", "alreadyPlaced": false},
-  {"index": 2, "id": "<the ID given for that file>", "disposition": "KEEP", "pillar": "1.2_FLOURISHING_SELF", "subCategory": "COACHING_PROGRAM_A", "entity": null, "year": "2025", "confidence": 95, "note": "Inside coaching folder", "alreadyPlaced": true},
-  {"index": 3, "id": "<the ID given for that file>", "disposition": "DELETE", "pillar": "00_PENDING_DELETION", "subCategory": "ROOT", "entity": null, "year": null, "confidence": 97, "note": "Copy of file, original exists", "alreadyPlaced": false},
-  {"index": 4, "id": "<the ID given for that file>", "disposition": "REVIEW", "pillar": "0_NEEDS_REVIEW", "subCategory": "ROOT", "entity": null, "year": null, "confidence": 40, "note": "Image with no context, could be 3.3 or 4.5", "alreadyPlaced": false}
-]
-
-RESPONSE:`;
-
-  const result = callClaudeAPI(prompt, 2500);
+  // V4: Claude already wrote its answers to CLAUDE_QUEUE; read them by file ID.
+  const result = readClaudeAnswers_(kind || 'FILE', batch);
 
   if (result) {
     try {
@@ -1347,7 +1238,7 @@ RESPONSE:`;
 
       const seenIds = {};
       for (const item of parsed) {
-        // Resolve the file by ID first (robust to AI reordering), then by index
+        // Resolve the file by ID first, then by index
         let file = null;
         if (item.id) file = batch.find(b => b.id === item.id) || null;
         if (!file) {
@@ -1394,8 +1285,8 @@ RESPONSE:`;
           let subCat = item.subCategory || 'ROOT';
           const validSubs = KNOWN_SUBFOLDERS[item.pillar];
           if (validSubs && subCat !== 'ROOT' && !validSubs.includes(subCat)) {
-            // AI invented a name not in our list — force to ROOT
-            note = (note ? note + ' | ' : '') + `AI suggested "${subCat}" but not in known folders`;
+            // Claude used a name not in our list — force to ROOT
+            note = (note ? note + ' | ' : '') + `Claude suggested "${subCat}" but not in known folders`;
             subCat = 'ROOT';
           }
 
@@ -1445,13 +1336,13 @@ RESPONSE:`;
         }
       }
 
-      // Any file the AI did not answer for gets an explicit MISSING row
+      // Any file Claude did not answer for gets an explicit MISSING row
       for (const file of batch) {
         if (seenIds[file.id]) continue;
         rows.push([file.name, '0_NEEDS_REVIEW', 'MISSING', '0_NEEDS_REVIEW', 0,
-                   '', '', 'AI omitted this file from its response', 'NO', file.parentFolder, file.folderPath,
+                   '', '', 'No answer in CLAUDE_QUEUE', 'NO', file.parentFolder, file.folderPath,
                    file.mimeType, file.lastModified.toISOString(), file.id]);
-        Logger.log(`WARNING: AI omitted "${file.name}" (${file.id}); written as MISSING`);
+        Logger.log(`WARNING: no Claude answer for "${file.name}" (${file.id}); written as MISSING`);
       }
     } catch (parseErr) {
       Logger.log(`WARNING: Parse error on batch: ${parseErr.message}`);
@@ -1463,8 +1354,8 @@ RESPONSE:`;
     }
   } else {
     for (const file of batch) {
-      rows.push([file.name, '0_NEEDS_REVIEW', 'API_ERROR', '0_NEEDS_REVIEW', 0,
-                  '', '', 'API call failed', 'NO', file.parentFolder, file.folderPath,
+      rows.push([file.name, '0_NEEDS_REVIEW', 'NO_QUEUE', '0_NEEDS_REVIEW', 0,
+                  '', '', 'CLAUDE_QUEUE sheet missing', 'NO', file.parentFolder, file.folderPath,
                   file.mimeType, file.lastModified.toISOString(), file.id]);
     }
   }
@@ -1578,11 +1469,31 @@ function pass2aClassifyFolders() {
 
     if (candidates.length === 0) {
       Logger.log('No candidate folders found — everything already lives inside the pillar structure.');
-      SpreadsheetApp.getUi().alert('No loose folders to classify.\n\nAll folders already live inside the pillar structure. Run "Pass 2B: Classify Files (AI)" next.');
+      SpreadsheetApp.getUi().alert('No loose folders to classify.\n\nAll folders already live inside the pillar structure. Run "Pass 2B: Classify Files" next.');
       return;
     }
 
     const savedIndex = parseInt(props.getProperty('FOLDER_CLASSIFY_INDEX') || '0', 10);
+
+    // V4: Claude sorts first. Queue any folder without an answer, then stop until Claude fills them.
+    if (savedIndex === 0) {
+      const toSort = TEST_MODE ? candidates.slice(0, TEST_MODE_LIMIT) : candidates;
+      const queue = queueForClaude_('FOLDER', toSort, f => {
+        const samples = (filesByFolderPath[f.folderPath] || []).slice(0, 12);
+        return `${f.childFileCount} files directly inside. Sample: ` +
+          (samples.length > 0 ? samples.map(n => `"${n}"`).join(', ') : '(none)');
+      }, startTime);
+      if (queue.state !== 'READY') {
+        clearFolderClassifyTriggers_();
+        if (queue.state === 'RESUMING') {
+          ScriptApp.newTrigger('pass2aClassifyFolders').timeBased().after(60 * 1000).create();
+          Logger.log('Time limit reached while filling CLAUDE_QUEUE. Auto-resuming in ~1 minute.');
+        } else {
+          askClaudeToSort_(queue.waiting, 'folders', 'Pass 2A: Classify Folders');
+        }
+        return;
+      }
+    }
 
     // Create/prepare the folder classifications sheet
     let fSheet = ss.getSheetByName(FOLDER_CLASSIFICATION_SHEET);
@@ -1606,7 +1517,7 @@ function pass2aClassifyFolders() {
         'YES = whole folder moves as one unit',
         'Which sub-pillar it belongs to',
         'Destination parent path',
-        'AI confidence score (0-100)',
+        'Claude confidence score (0-100)',
         'Files directly inside',
         'Flags, warnings, or context',
         'Where the folder currently sits',
@@ -1670,7 +1581,6 @@ function pass2aClassifyFolders() {
       i += FOLDER_BATCH;
       Logger.log(`Classified ${Math.min(i, candidates.length)} / ${candidates.length} folders`);
 
-      Utilities.sleep(1500);
     }
 
     props.deleteProperty('FOLDER_CLASSIFY_INDEX');
@@ -1685,11 +1595,11 @@ function pass2aClassifyFolders() {
 
     Logger.log(`\n=== FOLDER CLASSIFICATION COMPLETE ===`);
     Logger.log(`${candidates.length} folders classified.`);
-    Logger.log('Now run "Pass 2B: Classify Files (AI)" — files inside intact-moving folders will be skipped automatically.');
+    Logger.log('Now run "Pass 2B: Classify Files" — files inside intact-moving folders will be skipped automatically.');
 
     SpreadsheetApp.getUi().alert(
       'Folder Classification Complete',
-      `${candidates.length} folders classified.\n\nReview the FOLDER_CLASSIFICATIONS sheet, then run "Pass 2B: Classify Files (AI)".\n\nFiles inside folders marked "Move Intact = YES" will skip individual classification — they travel with their folder.`,
+      `${candidates.length} folders classified.\n\nReview the FOLDER_CLASSIFICATIONS sheet, then run "Pass 2B: Classify Files".\n\nFiles inside folders marked "Move Intact = YES" will skip individual classification — they travel with their folder.`,
       SpreadsheetApp.getUi().ButtonSet.OK
     );
 
@@ -1701,57 +1611,14 @@ function pass2aClassifyFolders() {
 }
 
 /**
- * Classifies a batch of folders as intact units via Claude API.
- * Returns FOLDER_CLASSIFICATIONS sheet rows.
+ * Turns Claude's CLAUDE_QUEUE answers for a batch of folders into
+ * FOLDER_CLASSIFICATIONS sheet rows, with the same checks as files.
  */
 function classifyFolderBatch_(batch, pillarDesc, filesByFolderPath) {
   const rows = [];
-  const folderStructure = buildFolderStructureString();
 
-  const folderList = batch.map((f, idx) => {
-    const samples = (filesByFolderPath[f.folderPath] || []).slice(0, 12);
-    const sampleStr = samples.length > 0 ? samples.map(s => `"${s}"`).join(', ') : '(no files directly inside)';
-    return `${idx + 1}. Folder: "${f.name}" | Path: "${f.folderPath}" | Direct files: ${f.childFileCount} | Sample contents: ${sampleStr}`;
-  }).join('\n');
-
-  const prompt = `You are a filing system expert. For each FOLDER below, decide whether it can move INTACT (as one unit) into the pillar structure, and where it belongs.
-
-A folder should move intact when its contents are thematically coherent — they all serve one purpose (a photo shoot, a course, a client project, a trip). A folder should NOT move intact when its contents are a mixed bag spanning multiple life domains; those files will be classified individually instead.
-
-OUTPUT FIELDS per folder:
-1. moveIntact — true if the folder is a coherent unit that should move as-is; false if contents are mixed and files need individual sorting
-2. disposition — "KEEP" (normal), "DELETE" (folder is entirely duplicates/obsolete — will be staged in 00_PENDING_DELETION for review, never auto-deleted), or "REVIEW" (cannot tell what this folder is)
-3. pillar — the sub-pillar this folder belongs under (e.g., "4.5_CONTENT"). NEVER a master pillar (1.0/2.0/3.0/4.0). Only meaningful when moveIntact is true and disposition is KEEP.
-4. subCategory — "ROOT" (folder lands directly under the pillar) or one of the EXACT subfolder names for that pillar. The folder becomes a child of this location, keeping its own name.
-5. confidence — honest 0-100. You are judging from the folder name and a sample of its file names. Cap at 80 unless the folder name and contents are unambiguous.
-6. note — brief context or warnings
-
-PILLAR OPTIONS (with descriptions):
-${JSON.stringify(pillarDesc, null, 2)}
-
-EXISTING SUBFOLDER STRUCTURE (use ONLY these exact names or "ROOT"):
-${folderStructure}
-
-FOLDERS TO CLASSIFY:
-${folderList}
-
-RULES:
-- The folder keeps its own name — you are choosing its PARENT location.
-- Coherence matters more than size. A 200-file photo-shoot folder is coherent; a 10-file "Misc" folder is not.
-- A folder named after a person, program, client, trip, or project is usually coherent.
-- Folders named "Stuff", "Old", "Misc", "New Folder", "Downloads" are usually NOT coherent — set moveIntact false.
-- Report honest confidence. Unsure → disposition "REVIEW", not a guess.
-
-Return ONLY a JSON array:
-[
-  {"index": 1, "moveIntact": true, "disposition": "KEEP", "pillar": "4.5_CONTENT", "subCategory": "CONTENT_SHOOTS", "confidence": 85, "note": "Photo shoot folder, coherent"},
-  {"index": 2, "moveIntact": false, "disposition": "KEEP", "pillar": "0_NEEDS_REVIEW", "subCategory": "ROOT", "confidence": 70, "note": "Mixed contents spanning finance and personal — classify files individually"},
-  {"index": 3, "moveIntact": true, "disposition": "REVIEW", "pillar": "0_NEEDS_REVIEW", "subCategory": "ROOT", "confidence": 30, "note": "Cannot determine purpose from name or contents"}
-]
-
-RESPONSE:`;
-
-  const result = callClaudeAPI(prompt, 1500);
+  // V4: Claude already wrote its answers to CLAUDE_QUEUE; read them by folder ID.
+  const result = readClaudeAnswers_('FOLDER', batch);
 
   if (result) {
     try {
@@ -1801,7 +1668,7 @@ RESPONSE:`;
           // Validate subCategory
           const validSubs = KNOWN_SUBFOLDERS[pillar];
           if (validSubs && subCat !== 'ROOT' && !validSubs.includes(subCat)) {
-            note = (note ? note + ' | ' : '') + `AI suggested "${subCat}" but not in known folders`;
+            note = (note ? note + ' | ' : '') + `Claude suggested "${subCat}" but not in known folders`;
             subCat = 'ROOT';
           }
 
@@ -1830,7 +1697,7 @@ RESPONSE:`;
   } else {
     for (const folder of batch) {
       rows.push([folder.name, 'NO', '0_NEEDS_REVIEW', '0_NEEDS_REVIEW', 0,
-                  folder.childFileCount, 'API call failed', folder.folderPath, folder.id]);
+                  folder.childFileCount, 'CLAUDE_QUEUE sheet missing', folder.folderPath, folder.id]);
     }
   }
 
@@ -2071,47 +1938,6 @@ function matchPillarAnchors(rootFolder, existingFolders) {
   return actions;
 }
 
-/**
- * Classifies all files using Claude API.
- * Delegates to classifyBatch() so there is one source of truth for the prompt.
- * Returns an array of { file, pillar, subCategory, ageFlag, confidence }
- */
-function classifyAllFiles(files, ageCutoff) {
-  const classifications = [];
-
-  const pillarDesc = {};
-  for (const [key, spec] of Object.entries(PILLAR_ANCHORS)) {
-    pillarDesc[key] = spec.description;
-  }
-
-  const batchSize = 10;
-  for (let i = 0; i < files.length; i += batchSize) {
-    const batch = files.slice(i, i + batchSize);
-    const rows = classifyBatch(batch, pillarDesc, ageCutoff);
-
-    // Convert sheet rows back to classification objects
-    for (let r = 0; r < rows.length; r++) {
-      const row = rows[r];
-      const file = batch[r] || batch[0];
-      classifications.push({
-        file: file,
-        pillar: row[6],
-        subCategory: row[7],
-        confidence: row[8],
-        note: row[9],
-        ageFlag: row[10] === 'YES'
-      });
-    }
-
-    if ((i + batchSize) % 50 === 0 || i + batchSize >= files.length) {
-      Logger.log(`Classified ${Math.min(i + batchSize, files.length)} / ${files.length} files`);
-    }
-
-    Utilities.sleep(500);
-  }
-
-  return classifications;
-}
 
 /**
  * Builds the sub-folder plan by clustering classifications and checking threshold.
@@ -2262,7 +2088,7 @@ function buildMovePlan(classifications, subfolderPlan, threshold) {
   for (const c of classifications) {
     const file = c.file;
 
-    // Skip files the AI marked as already correctly placed
+    // Skip files Claude marked as already correctly placed
     if (c.note && c.note.includes('ALREADY_PLACED')) {
       continue;
     }
@@ -2601,9 +2427,10 @@ function clearPass3Triggers_() {
 //   - Uppercase, underscores, abbreviations, strip "Copy of", etc.
 //   - Auto-applied (shown in dry run log, executed without approval queue).
 //
-// MODE B (AI-Suggested): Files with low-information names get Claude-powered
-//   rename suggestions based on folder context and file content peek.
-//   - Suggestions go to the RENAME_APPROVAL sheet for human review.
+// MODE B (Claude-suggested): Files with low-information names are listed in
+//   RENAME_APPROVAL with a blank Suggested Name. Claude reads each file and
+//   fills the name (DRIVE ORGANIZER AGENT, RENAMES step).
+//   - You review the suggestions in RENAME_APPROVAL.
 //   - User/VA marks rows as APPROVED or REJECTED.
 //   - Run applyApprovedRenames() to execute approved rows only.
 //
@@ -2631,7 +2458,7 @@ function pass4RenameDryRun() {
     if (savedIndex === 0) {
       Logger.log('=== PASS 4 DRY RUN: RENAME (TWO-MODE) ===');
       Logger.log('Mode A: Mechanical formatting fixes (auto-apply on execute)');
-      Logger.log('Mode B: AI-suggested renames (require approval)\n');
+      Logger.log('Mode B: vague names listed for Claude to name (require approval)\n');
       clearLogSheet(logSheet);
       addLogHeader(logSheet);
       clearApprovalSheet(approvalSheet);
@@ -2705,19 +2532,11 @@ function pass4RenameDryRun() {
 
       // Determine which mode
       if (isLowInformationName(originalName)) {
-        // MODE B: AI-suggested rename — need the actual file object for content peek
-        try {
-          const file = DriveApp.getFileById(fileId);
-          const suggestion = suggestFileName(file, originalName, mimeType, parentFolder);
-
-          if (suggestion && suggestion !== originalName) {
-            addApprovalRow(approvalSheet, fileId, originalName, suggestion, parentFolder, mimeType);
-            modeBCount++;
-            Logger.log(`MODE B: "${originalName}" → SUGGESTED: "${suggestion}" (needs approval)`);
-          }
-        } catch (fileErr) {
-          Logger.log(`SKIP: Could not access file "${originalName}" (${fileId}): ${fileErr.message}`);
-        }
+        // MODE B: vague name. List it with a blank Suggested Name; Claude fills the
+        // name (DRIVE ORGANIZER AGENT, RENAMES step), then you approve it.
+        addApprovalRow(approvalSheet, fileId, originalName, '', parentFolder, mimeType);
+        modeBCount++;
+        Logger.log(`MODE B: "${originalName}" listed for a name from Claude (needs approval)`);
       } else {
         // MODE A: Mechanical rename (collision-checked against the folder's existing names)
         const newName = generateFileName(originalName, mimeType);
@@ -2766,7 +2585,7 @@ function pass4RenameDryRun() {
     Logger.log(`\nTotal files scanned: ${fileCount}`);
     Logger.log(`Skipped (system files): ${skippedCount}`);
     Logger.log(`Mode A (mechanical renames): ${modeACount}`);
-    Logger.log(`Mode B (AI suggestions, needs approval): ${modeBCount}`);
+    Logger.log(`Mode B (Claude names, needs approval): ${modeBCount}`);
     Logger.log('\nDRY RUN COMPLETE');
     Logger.log('- Review log sheet for Mode A renames, then run pass4RenameExecute()');
     Logger.log('- Review RENAME_APPROVAL sheet for Mode B suggestions');
@@ -2935,6 +2754,11 @@ function applyApprovedRenames() {
       // Skip already-processed rows
       if (status === 'APPLIED' || status === 'SKIPPED' || status === 'ERROR') continue;
 
+      if (status === 'APPROVED' && !(suggestedName || '').toString().trim()) {
+        Logger.log(`SKIPPED: "${currentName}" is approved but has no Suggested Name yet. Ask Claude to fill it.`);
+        continue;
+      }
+
       if (status === 'APPROVED') {
         try {
           const file = DriveApp.getFileById(fileId);
@@ -2985,7 +2809,7 @@ function clearApplyRenamesTriggers_() {
 // ============================================================================
 
 /**
- * Detects whether a file name is "low-information" and needs AI-assisted renaming.
+ * Detects whether a file name is "low-information" and needs a name from Claude.
  */
 function isLowInformationName(fileName) {
   const lastDot = fileName.lastIndexOf('.');
@@ -3023,58 +2847,6 @@ function isLowInformationName(fileName) {
   if (cleanName.length > 3 && vowelCount === 0) return true;
 
   return false;
-}
-
-/**
- * Uses Claude to suggest a meaningful file name.
- */
-function suggestFileName(file, originalName, mimeType, parentFolderName) {
-  let contentPeek = '';
-
-  try {
-    if (mimeType === 'application/vnd.google-apps.document') {
-      const doc = DocumentApp.openById(file.getId());
-      contentPeek = doc.getBody().getText().substring(0, 500);
-    } else if (mimeType === 'application/vnd.google-apps.spreadsheet') {
-      const ss = SpreadsheetApp.openById(file.getId());
-      const firstSheet = ss.getSheets()[0];
-      const range = firstSheet.getRange(1, 1, Math.min(5, firstSheet.getLastRow()), Math.min(5, firstSheet.getLastColumn()));
-      contentPeek = range.getValues().map(row => row.join(' | ')).join('\n');
-    } else if (mimeType === 'application/vnd.google-apps.presentation') {
-      const pres = SlidesApp.openById(file.getId());
-      const slides = pres.getSlides();
-      if (slides.length > 0) {
-        const shapes = slides[0].getShapes();
-        contentPeek = shapes.map(s => {
-          try { return s.getText().asString(); } catch(e) { return ''; }
-        }).filter(t => t.length > 0).join(' | ').substring(0, 500);
-      }
-    }
-  } catch (peekError) {
-    contentPeek = '(content not accessible)';
-  }
-
-  const prompt = `You are a filing system expert. A file has a vague or meaningless name and needs a proper descriptive name.
-
-NAMING CONVENTION:
-- ALL_CAPS with underscores between words
-- Apply these abbreviations: ${JSON.stringify(ABBREVIATIONS)}
-- Write & as AND, and drop # and +
-- Keep it concise but descriptive (3-6 words max)
-- Include the file extension if the original has one
-
-FILE DETAILS:
-- Current Name: ${originalName}
-- File Type: ${mimeType}
-- Located In: ${parentFolderName}
-- Content Preview: ${contentPeek || '(no preview available)'}
-
-Return ONLY the suggested file name, nothing else.
-
-RESPONSE:`;
-
-  const result = callClaudeAPI(prompt, 100);
-  return result ? result.trim() : originalName;
 }
 
 /**
@@ -3298,79 +3070,253 @@ function getAllFilesRecursive(folder) {
 
 
 // ============================================================================
-// SECTION 8: CLAUDE API
+// SECTION 8: CLAUDE QUEUE (Claude sorts, the script moves)
 // ============================================================================
+//
+// The script never calls an AI API. Each sorting step (Pass 2A folders,
+// Pass 2B files, inbox scan) first writes its items to CLAUDE_QUEUE with
+// enough context for Claude to judge them, plus a CLAUDE_GUIDE sheet that
+// lists every pillar, its allowed sub-categories and depth rule. Claude fills
+// the answer columns through the Google Sheets connector (DRIVE ORGANIZER
+// AGENT skill). Running the step again reads those answers by ID and sends
+// them through the same checks as before: disposition overrides, low
+// confidence to review, master pillars blocked, invented sub-categories
+// forced to ROOT.
+
+// Column indices for CLAUDE_QUEUE (0-based). Columns A-G: the script fills.
+// Columns H-P: Claude fills.
+const CQ = {
+  KIND: 0, ID: 1, NAME: 2, TYPE: 3, PATH: 4, MODIFIED: 5, CONTEXT: 6,
+  DISPOSITION: 7, PILLAR: 8, SUBCAT: 9, ENTITY: 10, YEAR: 11,
+  CONFIDENCE: 12, INTACT: 13, PLACED: 14, NOTE: 15
+};
+const CQ_HEADERS = ['Kind', 'ID', 'Name', 'Type', 'Current Path', 'Modified', 'Context',
+                    'Disposition', 'Pillar', 'Sub-Category', 'Entity', 'Year',
+                    'Confidence', 'Move Intact', 'Already Placed', 'Note'];
+const CQ_DESCRIPTIONS = [
+  'FOLDER, FILE or INBOX', 'Google Drive ID (match answers by this)', 'Current name',
+  'Google file type', 'Where it sits now', 'Last changed', 'Content preview or sample files',
+  'Claude: KEEP, DELETE or REVIEW', 'Claude: sub-pillar key from CLAUDE_GUIDE',
+  'Claude: ROOT or an allowed sub-category', 'Claude: provider, client or institution',
+  'Claude: 4-digit year or blank', 'Claude: honest 0-100',
+  'Claude, folders only: YES or NO', 'Claude, files only: YES if already filed',
+  'Claude: short reason'
+];
+const CQ_DATA_START = 4; // title, header, description, then data
+
+let CLAUDE_QUEUE_CACHE_ = null; // one read per execution
 
 /**
- * Makes an API call to Claude.
- * @param {string} prompt - The prompt
- * @param {number} maxTokens - Max response tokens (default 100)
- * @returns {string} Response text
+ * Gets or creates the CLAUDE_QUEUE sheet with its title, header and description rows.
  */
-function callClaudeAPI(prompt, maxTokens) {
-  const apiKey = getApiKey_();
-  if (!apiKey || apiKey === 'YOUR_CLAUDE_API_KEY_HERE') {
-    Logger.log('WARNING: Claude API key not configured. Use menu "Setup: Set API Key".');
-    return null;
-  }
+function getOrCreateClaudeQueue_() {
+  const ss = SpreadsheetApp.getActive();
+  let sheet = ss.getSheetByName(CLAUDE_QUEUE_SHEET);
+  if (sheet && sheet.getLastRow() >= CQ_DATA_START - 1) return sheet;
+  if (!sheet) sheet = ss.insertSheet(CLAUDE_QUEUE_SHEET); else sheet.clear();
 
-  const MAX_RETRIES = 4;
-  const payload = {
-    model: CLAUDE_MODEL,
-    max_tokens: maxTokens || 100,
-    messages: [{ role: 'user', content: prompt }]
-  };
+  const n = CQ_HEADERS.length;
+  applyBrandedTitle(sheet, n);
+  sheet.appendRow(CQ_HEADERS.map(h => brandHeader(h)));
+  applyBrandedHeader(sheet, 2, n);
+  sheet.appendRow(CQ_DESCRIPTIONS);
+  sheet.getRange(3, 1, 1, n)
+    .setFontFamily(BRAND.FONT).setFontSize(10).setFontStyle('italic')
+    .setFontColor('#999999').setBackground(BRAND.LIGHT).setWrap(true);
+  sheet.setFrozenRows(3);
+  // Year and confidence stay plain text so Sheets never turns them into dates
+  sheet.getRange(CQ_DATA_START, CQ.YEAR + 1, sheet.getMaxRows() - CQ_DATA_START + 1, 1).setNumberFormat('@');
 
-  const options = {
-    method: 'post',
-    contentType: 'application/json',
-    headers: {
-      'x-api-key': apiKey,
-      'anthropic-version': '2023-06-01'
-    },
-    payload: JSON.stringify(payload),
-    muteHttpExceptions: true
-  };
+  const widths = [80, 260, 260, 160, 280, 100, 360, 110, 200, 180, 140, 70, 100, 100, 110, 260];
+  widths.forEach((w, i) => sheet.setColumnWidth(i + 1, w));
+  return sheet;
+}
 
-  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-    try {
-      const response = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', options);
-      const responseCode = response.getResponseCode();
-      const responseText = response.getContentText();
-
-      // Rate limit (429) or overloaded (529) — wait and retry
-      if (responseCode === 429 || responseCode === 529) {
-        const waitSec = Math.pow(2, attempt + 1) + Math.random() * 2; // 2s, 4s, 8s, 16s + jitter
-        Logger.log(`API ${responseCode} on attempt ${attempt + 1}/${MAX_RETRIES}. Waiting ${waitSec.toFixed(1)}s...`);
-        Utilities.sleep(waitSec * 1000);
-        continue;
-      }
-
-      if (responseCode !== 200) {
-        Logger.log(`API HTTP ${responseCode}: ${responseText.substring(0, 500)}`);
-        return null;
-      }
-
-      const result = JSON.parse(responseText);
-
-      if (result.content && result.content.length > 0) {
-        return result.content[0].text;
-      }
-
-      Logger.log('API returned 200 but no content in response body');
-      return null;
-    } catch (error) {
-      Logger.log(`API Error (attempt ${attempt + 1}): ${error.message}`);
-      if (attempt < MAX_RETRIES - 1) {
-        Utilities.sleep(Math.pow(2, attempt + 1) * 1000);
-        continue;
-      }
-      return null;
+/**
+ * Reads CLAUDE_QUEUE into a map keyed by "KIND|ID".
+ */
+function readClaudeQueue_() {
+  if (CLAUDE_QUEUE_CACHE_) return CLAUDE_QUEUE_CACHE_;
+  const map = {};
+  const sheet = SpreadsheetApp.getActive().getSheetByName(CLAUDE_QUEUE_SHEET);
+  if (sheet && sheet.getLastRow() >= CQ_DATA_START) {
+    const data = sheet.getRange(CQ_DATA_START, 1, sheet.getLastRow() - CQ_DATA_START + 1, CQ_HEADERS.length).getValues();
+    for (const row of data) {
+      if (!row[CQ.ID]) continue;
+      map[`${row[CQ.KIND]}|${row[CQ.ID]}`] = row;
     }
   }
+  CLAUDE_QUEUE_CACHE_ = map;
+  return map;
+}
 
-  Logger.log('API call failed after all retry attempts');
-  return null;
+function isClaudeAnswered_(row) {
+  return !!(row && (row[CQ.DISPOSITION] || '').toString().trim());
+}
+
+function isYes_(value) {
+  const v = (value === true) ? 'YES' : (value || '').toString().trim().toUpperCase();
+  return v === 'YES' || v === 'TRUE' || v === 'Y';
+}
+
+/**
+ * Makes sure every item has a row in CLAUDE_QUEUE, adding the missing ones
+ * with context for Claude to read. Also refreshes the CLAUDE_GUIDE sheet.
+ * @param {string} kind - 'FOLDER', 'FILE' or 'INBOX'
+ * @param {Array} items - objects with id, name, mimeType, folderPath, lastModified
+ * @param {Function} contextFn - returns the Context text for one item
+ * @param {number} startTime - Date.now() at the start of this run
+ * @returns {{state: string, waiting: number}} state is READY (every item
+ *   answered), WAITING (Claude still has rows to fill) or RESUMING (time ran
+ *   out while adding rows; the caller schedules a resume)
+ */
+function queueForClaude_(kind, items, contextFn, startTime) {
+  writeClaudeGuide_();
+  const sheet = getOrCreateClaudeQueue_();
+  CLAUDE_QUEUE_CACHE_ = null;
+  const existing = readClaudeQueue_();
+
+  const toAdd = [];
+  let waiting = 0;
+  let timedOut = false;
+  for (const it of items) {
+    const row = existing[`${kind}|${it.id}`];
+    if (row) {
+      if (!isClaudeAnswered_(row)) waiting++;
+      continue;
+    }
+    if (Date.now() - startTime > MAX_RUN_MS) { timedOut = true; break; }
+    let context = '';
+    try { context = contextFn(it) || ''; } catch (e) { context = ''; }
+    const modified = (it.lastModified instanceof Date && !isNaN(it.lastModified))
+      ? it.lastModified.toISOString().split('T')[0] : '';
+    toAdd.push([kind, it.id, it.name, it.mimeType || 'folder', it.folderPath || '', modified, context,
+                '', '', '', '', '', '', '', '', '']);
+    waiting++;
+  }
+
+  if (toAdd.length > 0) {
+    const start = Math.max(sheet.getLastRow() + 1, CQ_DATA_START);
+    sheet.getRange(start, 1, toAdd.length, CQ_HEADERS.length).setValues(toAdd);
+    applyBrandedBody(sheet, start, toAdd.length, CQ_HEADERS.length);
+    Logger.log(`Added ${toAdd.length} ${kind} rows to CLAUDE_QUEUE.`);
+  }
+  CLAUDE_QUEUE_CACHE_ = null;
+
+  if (timedOut) return { state: 'RESUMING', waiting: waiting };
+  return { state: waiting === 0 ? 'READY' : 'WAITING', waiting: waiting };
+}
+
+/**
+ * Returns Claude's answers for a batch as a JSON array string, in the shape
+ * the classification checks expect. Items with no answer are left out, so
+ * they come back as MISSING rows.
+ */
+function readClaudeAnswers_(kind, batch) {
+  const sheet = SpreadsheetApp.getActive().getSheetByName(CLAUDE_QUEUE_SHEET);
+  if (!sheet) return null;
+  const map = readClaudeQueue_();
+  const answers = [];
+  batch.forEach((it, idx) => {
+    const row = map[`${kind}|${it.id}`];
+    if (!isClaudeAnswered_(row)) return;
+    const year = (row[CQ.YEAR] || '').toString().trim();
+    const entity = (row[CQ.ENTITY] || '').toString().trim();
+    answers.push({
+      index: idx + 1,
+      id: it.id,
+      disposition: row[CQ.DISPOSITION].toString().trim().toUpperCase(),
+      pillar: (row[CQ.PILLAR] || '').toString().trim(),
+      subCategory: (row[CQ.SUBCAT] || '').toString().trim() || 'ROOT',
+      entity: entity || null,
+      year: year || null,
+      confidence: parseInt(row[CQ.CONFIDENCE], 10) || 0,
+      moveIntact: isYes_(row[CQ.INTACT]),
+      alreadyPlaced: isYes_(row[CQ.PLACED]),
+      note: (row[CQ.NOTE] || '').toString()
+    });
+  });
+  return JSON.stringify(answers);
+}
+
+/**
+ * Tells you (or the log, when run from a trigger) that Claude has rows to fill.
+ */
+function askClaudeToSort_(waiting, label, menuItem) {
+  const msg = `${waiting} ${label} are waiting for Claude in the CLAUDE_QUEUE sheet.\n\n` +
+    `Open Claude and say "sort my Drive queue". Claude reads CLAUDE_GUIDE and fills the answer columns.\n\n` +
+    `Then run "${menuItem}" again.`;
+  Logger.log(msg);
+  try {
+    SpreadsheetApp.getUi().alert('Claude Sorts Next', msg, SpreadsheetApp.getUi().ButtonSet.OK);
+  } catch (e) {
+    // Running from a trigger: no UI. The log and the sheet carry the message.
+  }
+}
+
+/**
+ * Writes the CLAUDE_GUIDE sheet: every pillar with its description, allowed
+ * sub-categories and depth rule, plus the naming convention. This keeps one
+ * source of truth: Claude sorts by the same config the script checks against.
+ */
+function writeClaudeGuide_() {
+  const ss = SpreadsheetApp.getActive();
+  let sheet = ss.getSheetByName(CLAUDE_GUIDE_SHEET);
+  if (!sheet) sheet = ss.insertSheet(CLAUDE_GUIDE_SHEET); else sheet.clear();
+
+  const headers = ['Pillar', 'Description', 'Allowed Sub-Categories', 'Depth Rule'];
+  applyBrandedTitle(sheet, headers.length);
+  sheet.appendRow(headers.map(h => brandHeader(h)));
+  applyBrandedHeader(sheet, 2, headers.length);
+
+  const depthText = (pillar) => {
+    const rule = DEPTH_RULES[pillar] || { pattern: 'flat' };
+    const label = (rule.entityLabel || 'entity').toUpperCase();
+    switch (rule.pattern) {
+      case 'category_year': return 'Sub-category, then YEAR';
+      case 'category_entity_year': return `Sub-category, then ${label}, then YEAR`;
+      case 'category_entity': return `Sub-category, then ${label} (no year)`;
+      case 'year_entity': return `YEAR, then ${label}`;
+      default: return 'Flat: sub-category is the deepest level';
+    }
+  };
+
+  const rows = [];
+  for (const [pillar, spec] of Object.entries(PILLAR_ANCHORS)) {
+    const subs = KNOWN_SUBFOLDERS[pillar] || [];
+    const isMaster = /^\d\.0_/.test(pillar);
+    rows.push([
+      pillar,
+      (isMaster ? 'MASTER PILLAR: sorting header only, never a destination. ' : '') + spec.description,
+      subs.length > 0 ? 'ROOT, ' + subs.join(', ') : 'ROOT only',
+      depthText(pillar)
+    ]);
+  }
+  rows.push(['0_NEEDS_REVIEW', 'Staging for anything unclear. Use disposition REVIEW.', 'ROOT only', 'Flat']);
+  rows.push(['00_PENDING_DELETION', 'Staging for duplicates and obsolete files. Use disposition DELETE. Never auto-deleted.', 'ROOT only', 'Flat']);
+  rows.push(['NAMING', 'File names: ALL_CAPS with underscores, & becomes AND, drop # and +, 3 to 6 words, keep the extension. Abbreviations: ' +
+    Object.entries(ABBREVIATIONS).map(([k, v]) => `${k}=${v}`).join(', '), '', '']);
+
+  sheet.getRange(3, 1, rows.length, headers.length).setValues(rows);
+  applyBrandedBody(sheet, 3, rows.length, headers.length);
+  sheet.getRange(3, 1, rows.length, headers.length).setWrap(true).setVerticalAlignment('top');
+  sheet.setFrozenRows(2);
+  [220, 620, 320, 240].forEach((w, i) => sheet.setColumnWidth(i + 1, w));
+}
+
+/**
+ * Menu: clears CLAUDE_QUEUE so the next sorting step starts a fresh queue.
+ */
+function clearClaudeQueue() {
+  const ui = SpreadsheetApp.getUi();
+  const answer = ui.alert('Clear Claude Queue',
+    'This removes every row and answer in CLAUDE_QUEUE. The next sorting step starts a fresh queue for Claude.\n\nContinue?',
+    ui.ButtonSet.YES_NO);
+  if (answer !== ui.Button.YES) return;
+  const sheet = SpreadsheetApp.getActive().getSheetByName(CLAUDE_QUEUE_SHEET);
+  if (sheet) sheet.clear();
+  CLAUDE_QUEUE_CACHE_ = null;
+  ui.alert('CLAUDE_QUEUE cleared.');
 }
 
 
@@ -3937,7 +3883,7 @@ function getOrCreateApprovalSheet() {
 
     // Description row (row 3)
     const approvalDescRow = [
-      'Original file name', 'AI-suggested new name',
+      'Original file name', 'Name Claude suggested',
       'Your decision (dropdown)', 'Folder the file lives in',
       'Doc, Sheet, PDF, etc.', 'Google Drive file ID'
     ];
@@ -4767,12 +4713,10 @@ function resetAll() {
   try {
     Logger.log('Resetting all properties, sheets, and triggers...');
 
-    // Preserve the stored API key and root folder across the reset
+    // Preserve the root folder across the reset
     const props = PropertiesService.getUserProperties();
-    const savedApiKey = props.getProperty('CLAUDE_API_KEY');
     const savedRootId = props.getProperty('ROOT_FOLDER_ID');
     props.deleteAllProperties();
-    if (savedApiKey) props.setProperty('CLAUDE_API_KEY', savedApiKey);
     if (savedRootId) props.setProperty('ROOT_FOLDER_ID', savedRootId);
 
     // Clear all auto-resume triggers
@@ -4783,6 +4727,7 @@ function resetAll() {
     clearInboxExecTriggers_();
 
     // NOTE: MOVE_LOG is deliberately NOT cleared — it is the undo history.
+    // CLAUDE_QUEUE is kept too, so Claude's answers survive a reset. Clear it from the menu.
     const ss = SpreadsheetApp.getActive();
     const sheetNames = [LOG_SHEET_NAME, INVENTORY_SHEET_NAME, ORG_PLAN_SHEET_NAME,
                         RENAME_APPROVAL_SHEET, CLASSIFICATION_SHEET_NAME,
@@ -4856,7 +4801,7 @@ function getOrCreateInboxHistorySheet() {
     const descRow = [
       'When this ran', 'Original file name', 'Renamed to (if changed)',
       'TO_ORGANIZE', 'Where the file landed', 'Pillar classification',
-      'AI confidence score', 'Result of the action'
+      'Claude confidence score', 'Result of the action'
     ];
     sheet.appendRow(descRow);
     sheet.getRange(3, 1, 1, headers.length)
@@ -4879,7 +4824,7 @@ function getOrCreateInboxHistorySheet() {
 }
 
 /**
- * Scans the TO_ORGANIZE folder, classifies every file using AI,
+ * Scans the TO_ORGANIZE folder, classifies every file from Claude's CLAUDE_QUEUE answers,
  * checks if names need reformatting, and writes results to INBOX_PLAN
  * for human approval before any moves happen.
  */
@@ -4934,8 +4879,24 @@ function scanInbox() {
 
     if (files.length === 0) {
       Logger.log('TO_ORGANIZE folder is empty. Nothing to process.');
-      SpreadsheetApp.getUi().alert('The TO_ORGANIZE folder is empty. Drop some files in first.');
+      try { SpreadsheetApp.getUi().alert('The TO_ORGANIZE folder is empty. Drop some files in first.'); } catch (e) {}
       return;
+    }
+
+    // V4: Claude sorts first. Queue any inbox file without an answer, then stop until Claude fills them.
+    if (savedIndex === 0) {
+      const toSort = TEST_MODE ? files.slice(0, TEST_MODE_LIMIT) : files;
+      const queue = queueForClaude_('INBOX', toSort, f => getContentSnippet_(f.id, f.mimeType), startTime);
+      if (queue.state !== 'READY') {
+        clearInboxScanTriggers_();
+        if (queue.state === 'RESUMING') {
+          ScriptApp.newTrigger('scanInbox').timeBased().after(60 * 1000).create();
+          Logger.log('Time limit reached while filling CLAUDE_QUEUE. Auto-resuming in ~1 minute.');
+        } else {
+          askClaudeToSort_(queue.waiting, 'inbox files', 'Inbox: Scan TO_ORGANIZE');
+        }
+        return;
+      }
     }
 
     // Create/clear the INBOX_PLAN sheet
@@ -4979,8 +4940,8 @@ function scanInbox() {
       // Description row (row 5 — but we start data at row 5, so skip desc here)
       // Actually, let's put description at row 5 and data at row 6
       const descRow = [
-        'Current file name', 'AI classification', 'Target folder path',
-        'Reformatted name (if changed)', 'AI confidence (0-100)',
+        'Current file name', 'Claude classification', 'Target folder path',
+        'Reformatted name (if changed)', 'Claude confidence (0-100)',
         'Entity extracted', 'Year extracted', 'Flags or context',
         'Your decision (dropdown)', 'Google Drive file ID'
       ];
@@ -5009,7 +4970,7 @@ function scanInbox() {
       Logger.log(`=== INBOX SCAN: RESUMING (from file ${savedIndex + 1} of ${files.length}) ===\n`);
     }
 
-    // Build pillar descriptions for the AI prompt
+    // Pillar descriptions (kept for the classifyBatch signature)
     const pillarDesc = {};
     for (const [key, spec] of Object.entries(PILLAR_ANCHORS)) {
       pillarDesc[key] = spec.description;
@@ -5044,7 +5005,7 @@ function scanInbox() {
       const batch = files.slice(batchStart, batchEnd);
       Logger.log(`Classifying batch: files ${batchStart + 1}-${batchEnd} of ${files.length}`);
 
-      const classifiedRows = classifyBatch(batch, pillarDesc, ageCutoff);
+      const classifiedRows = classifyBatch(batch, pillarDesc, ageCutoff, 'INBOX');
 
       // Build plan rows with rename check
       const planRows = [];
@@ -5094,8 +5055,6 @@ function scanInbox() {
         applyBrandedBody(planSheet, writeRow, planRows.length, 10);
       }
 
-      // Pause between batches to avoid rate limits
-      Utilities.sleep(1500);
     }
 
     // Done scanning — apply validation and conditional formatting
@@ -5292,7 +5251,7 @@ function setupWeeklyInboxScan() {
     .create();
 
   Logger.log('Weekly inbox scan scheduled: every Sunday at 7 AM.');
-  SpreadsheetApp.getUi().alert('Weekly inbox scan scheduled for every Sunday at 7 AM.\n\nDrop files in the TO_ORGANIZE folder any time during the week.\nReview the INBOX_PLAN sheet during your weekly planning session.\nYou can edit the Destination column before approving if the AI got it wrong.');
+  SpreadsheetApp.getUi().alert('Weekly inbox scan scheduled for every Sunday at 7 AM.\n\nDrop files in the TO_ORGANIZE folder any time during the week.\nThe Sunday scan adds new files to CLAUDE_QUEUE. Ask Claude to "sort my Drive queue", then run "Inbox: Scan TO_ORGANIZE" again.\nReview the INBOX_PLAN sheet during your weekly planning session.\nYou can edit the Destination column before approving if Claude got it wrong.');
 }
 
 /**
@@ -5358,7 +5317,6 @@ function onOpen() {
   const menu = ui.createMenu('Drive Organizer');
 
   // Setup
-  menu.addItem('Setup: Set API Key', 'setupApiKey');
   menu.addItem('Setup: Set Root Folder', 'setupRootFolder');
   menu.addItem('Setup: Set Sub-Folder Threshold', 'setupThreshold');
   menu.addItem('Setup: Set Age Cutoff', 'setupAgeCutoff');
@@ -5372,8 +5330,8 @@ function onOpen() {
   menu.addSeparator();
 
   // Pass 2
-  menu.addItem('Pass 2A: Classify Folders (AI)', 'pass2aClassifyFolders');
-  menu.addItem('Pass 2B: Classify Files (AI)', 'pass2aClassify');
+  menu.addItem('Pass 2A: Classify Folders', 'pass2aClassifyFolders');
+  menu.addItem('Pass 2B: Classify Files', 'pass2aClassify');
   menu.addItem('Pass 2C: Build Organization Plan', 'pass2bBuildPlan');
   menu.addSeparator();
 
@@ -5403,6 +5361,7 @@ function onOpen() {
   menu.addSeparator();
 
   // Utilities
+  menu.addItem('Claude: Clear Sorting Queue', 'clearClaudeQueue');
   menu.addItem('Report: Build Run Summary', 'buildRunSummary');
   menu.addItem('Undo Last Run', 'undoLastRun');
   menu.addItem('Reset All', 'resetAll');
