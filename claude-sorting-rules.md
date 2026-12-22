@@ -14,7 +14,7 @@ These are the rules Claude follows when it fills the CLAUDE_QUEUE sheet. Before 
 4. For each row, read Name, Type, Current Path and Context (columns C to G). When Context is blank and the file is a PDF or image you can open with the Google Drive connector, open it to judge.
 5. Write your answers to columns H to P on the same row. Write in batches of about 25 rows.
 6. Never edit columns A to G. The script matches answers by the ID in column B.
-7. When every row has a Disposition, tell the person which menu step to run again (shown in the Kind column: FOLDER → Pass 2A, FILE → Pass 2B, INBOX → Inbox: Scan TO_ORGANIZE).
+7. When every row has a Disposition, tell the person which menu step to run again (shown in the Kind column: FOLDER → Pass 2A, FILE → Pass 2B, INBOX → Inbox: Scan 0.3_TO_ORGANIZE).
 8. For renames: open **RENAME_APPROVAL** and fill each blank Suggested Name (column B) using the naming rules below. Leave Status for the person.
 
 ## Answer columns
@@ -34,8 +34,8 @@ These are the rules Claude follows when it fills the CLAUDE_QUEUE sheet. Before 
 ## Disposition
 
 - **KEEP**: a real, current item that belongs somewhere in the structure.
-- **DELETE**: a confirmed duplicate ("Copy of..." where the original exists), a superseded version, a zero-byte file, or clearly obsolete content. It gets staged in 00_PENDING_DELETION for the owner to review, never auto-deleted. Never mark a file DELETE just because it is old.
-- **REVIEW**: genuinely unclear. It could belong to several pillars, or you cannot tell what it is. It gets staged in 0_NEEDS_REVIEW.
+- **DELETE**: a confirmed duplicate ("Copy of..." where the original exists), a superseded version, a zero-byte file, or clearly obsolete content. It gets staged in 0.2_PENDING_DELETION for the owner to review, never auto-deleted. Never mark a file DELETE just because it is old.
+- **REVIEW**: genuinely unclear. It could belong to several pillars, or you cannot tell what it is. It gets staged in 0.1_NEEDS_REVIEW.
 
 ## Pillar (two stages)
 
