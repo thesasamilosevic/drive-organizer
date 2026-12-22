@@ -25,7 +25,7 @@ Scans your entire Drive, has Claude classify folders and files, and proposes a c
 - **Two rename modes.** Mechanical formatting fixes apply automatically. Vague names get listed for Claude to name, then go through an approval queue.
 - **Duplicate detector.** Finds exact name and size matches plus "Copy of" patterns. Approved duplicates are staged for review, never deleted.
 - **Post-run summary.** A branded handoff report showing what moved where, per-pillar counts, and the review-folder homework.
-- **Inbox workflow.** Drop new files into a TO_ORGANIZE folder. A weekly scan queues them for Claude and routes them once sorted.
+- **Inbox workflow.** Drop new files into a 0.3_TO_ORGANIZE folder. A weekly scan queues them for Claude and routes them once sorted.
 
 ## Setup
 
@@ -35,6 +35,8 @@ Scans your entire Drive, has Claude classify folders and files, and proposes a c
 4. Set your root folder from the menu: **Setup: Set Root Folder**. It is stored in user properties, so it survives script updates.
 5. In Claude, turn on the Google Drive and Google Sheets connectors, and add the sorting rules in [`claude-sorting-rules.md`](claude-sorting-rules.md) as a skill or project instructions.
 6. Run the passes in order from the **Drive Organizer** menu.
+
+The script keeps three system folders at the top of your root: `0.1_NEEDS_REVIEW`, `0.2_PENDING_DELETION` and `0.3_TO_ORGANIZE`. Upgrading from an older version that used `0_NEEDS_REVIEW`, `00_PENDING_DELETION` and `TO_ORGANIZE`? Rename those three folders in Drive to the new names before your next run, or the script makes fresh ones beside them.
 
 Full setup and client workflow instructions live in the deployment guide.
 

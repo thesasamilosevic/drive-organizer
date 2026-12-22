@@ -76,8 +76,8 @@ const PILLAR_ANCHORS = {
   '4.9_FINANCES': { description: 'ALL business financial records in one place, organised by year for tax reconciliation. Includes: all invoices (business and client), receipts, bank and credit card statements, tax records and filings, cash receipts, bookkeeping exports, accounting backups, insurance claims, bank agreements, financial templates, commission tracking, financial models and calculators. Does NOT include: personal investments (3.5), personal spending or personal tax (3.5), payroll and wage subsidy program records (4.1). Boundary: every business financial record ends up here, client invoices included. Client folders in 4.7 hold the work, not the money.' },
 
   // SYSTEM
-  '0_NEEDS_REVIEW': { description: 'Holding area for files the system cannot confidently classify. Nothing stays permanently. Includes: files below 70% confidence, ambiguous names spanning multiple pillars, old account files needing manual sorting, age-flagged files. Does NOT include: duplicates or obsolete files (00_PENDING_DELETION), files with messy names but clear classification from folder context.' },
-  '00_PENDING_DELETION': { description: 'Staging area for duplicates, obsolete, or unneeded files. Nothing deleted automatically — owner reviews first. Includes: confirmed duplicates (matching name + size with newer copy), explicitly outdated files, "Copy of" files where original exists, empty or zero-byte files. Does NOT include: old files that are still valid records — age alone is never a reason to delete. Misplaced files get moved, not deleted.' }
+  '0.1_NEEDS_REVIEW': { description: 'Holding area for files the system cannot confidently classify. Nothing stays permanently. Includes: files below 70% confidence, ambiguous names spanning multiple pillars, old account files needing manual sorting, age-flagged files. Does NOT include: duplicates or obsolete files (0.2_PENDING_DELETION), files with messy names but clear classification from folder context.' },
+  '0.2_PENDING_DELETION': { description: 'Staging area for duplicates, obsolete, or unneeded files. Nothing deleted automatically — owner reviews first. Includes: confirmed duplicates (matching name + size with newer copy), explicitly outdated files, "Copy of" files where original exists, empty or zero-byte files. Does NOT include: old files that are still valid records — age alone is never a reason to delete. Misplaced files get moved, not deleted.' }
 };
 
 /**
@@ -154,8 +154,8 @@ const KNOWN_SUBFOLDERS = {
   '4.7_DELIVERY': ['CLIENTS'],
   '4.8_OPERATIONS': ['SOPS', 'AI_CONTEXT', 'AUTOMATIONS', 'CONTRACTORS'],
   '4.9_FINANCES': ['CLIENT_INVOICES', 'UTILITY_BILLS', 'INSURANCE_CLAIMS', 'BANK_AGREEMENTS', 'FINANCIAL_TEMPLATES', 'TAX_RECORDS'],
-  '0_NEEDS_REVIEW': [],
-  '00_PENDING_DELETION': []
+  '0.1_NEEDS_REVIEW': [],
+  '0.2_PENDING_DELETION': []
 };
 
 /**
@@ -217,8 +217,8 @@ const DEPTH_RULES = {
   '4.9_FINANCES':             { pattern: 'category_entity_year', entityLabel: 'provider_or_client' },
 
   // SYSTEM
-  '0_NEEDS_REVIEW':           { pattern: 'flat' },
-  '00_PENDING_DELETION':      { pattern: 'flat' }
+  '0.1_NEEDS_REVIEW':           { pattern: 'flat' },
+  '0.2_PENDING_DELETION':      { pattern: 'flat' }
 };
 
 /**
@@ -302,7 +302,7 @@ function buildTargetPath(pillar, subCategory, entity, year) {
 function buildFolderStructureString() {
   const lines = [];
   for (const [pillar, subs] of Object.entries(KNOWN_SUBFOLDERS)) {
-    if (pillar === '0_NEEDS_REVIEW' || pillar === '00_PENDING_DELETION') continue;
+    if (pillar === '0.1_NEEDS_REVIEW' || pillar === '0.2_PENDING_DELETION') continue;
     const rule = DEPTH_RULES[pillar] || { pattern: 'flat' };
     let depthHint = '';
     if (rule.pattern === 'category_year') {
@@ -360,7 +360,7 @@ const LOG_SHEET_NAME = 'DRIVE_ORGANIZER_LOG';
 const INVENTORY_SHEET_NAME = 'FULL_INVENTORY';
 const ORG_PLAN_SHEET_NAME = 'ORGANIZATION_PLAN';
 const RENAME_APPROVAL_SHEET = 'RENAME_APPROVAL';
-const INBOX_FOLDER_NAME = 'TO_ORGANIZE';
+const INBOX_FOLDER_NAME = '0.3_TO_ORGANIZE';
 const INBOX_PLAN_SHEET = 'INBOX_PLAN';
 const INBOX_HISTORY_SHEET = 'INBOX_HISTORY';
 const FOLDER_CLASSIFICATION_SHEET = 'FOLDER_CLASSIFICATIONS';
@@ -375,7 +375,7 @@ const CLAUDE_GUIDE_SHEET = 'CLAUDE_GUIDE';
  * Graduated confidence thresholds.
  *   >= CONF_AUTO_APPROVE  → row defaults to APPROVED
  *   CONF_REVIEW_MIN..84   → row defaults to PENDING (you must actively approve)
- *   <  CONF_REVIEW_MIN    → file routed to 0_NEEDS_REVIEW instead of a pillar guess
+ *   <  CONF_REVIEW_MIN    → file routed to 0.1_NEEDS_REVIEW instead of a pillar guess
  */
 const CONF_AUTO_APPROVE = 85;
 const CONF_REVIEW_MIN = 60;
@@ -519,7 +519,7 @@ function setupAgeCutoff() {
   const response = ui.prompt(
     'Set File Age Cutoff',
     'Enter the oldest date you want to KEEP without flagging.\n\n' +
-    'Files last modified BEFORE this date will be flagged in 0_NEEDS_REVIEW.\n\n' +
+    'Files last modified BEFORE this date will be flagged in 0.1_NEEDS_REVIEW.\n\n' +
     'Format: YYYY-MM-DD (e.g., 2023-01-01)\n' +
     'Leave blank to disable age-based flagging.',
     ui.ButtonSet.OK_CANCEL
@@ -553,7 +553,7 @@ function setupAgeCutoff() {
 }
 
 /**
- * Toggles whether age-flagged files are ROUTED to 0_NEEDS_REVIEW (on) or
+ * Toggles whether age-flagged files are ROUTED to 0.1_NEEDS_REVIEW (on) or
  * merely flagged in the Reason column while filing by classification (off).
  * Off is the default: the age flag is a note, not an override.
  */
@@ -563,7 +563,7 @@ function toggleAgeRouting() {
   const on = props.getProperty('AGE_ROUTES_TO_REVIEW') === 'true';
   SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
   const resp = ui.alert('Age Routing',
-    `Old files currently ${on ? 'ARE' : 'are NOT'} routed to 0_NEEDS_REVIEW.\n\n` +
+    `Old files currently ${on ? 'ARE' : 'are NOT'} routed to 0.1_NEEDS_REVIEW.\n\n` +
     'When off, the age flag is a note only and the file is filed by its classification.\n\nTurn routing ' + (on ? 'OFF' : 'ON') + '?',
     ui.ButtonSet.YES_NO);
   if (resp !== ui.Button.YES) return;
@@ -1272,11 +1272,11 @@ function classifyBatch(batch, pillarDesc, ageCutoff, kind) {
           // Triage disposition overrides pillar routing
           const disposition = (item.disposition || 'KEEP').toString().toUpperCase();
           if (disposition === 'DELETE') {
-            item.pillar = '00_PENDING_DELETION';
+            item.pillar = '0.2_PENDING_DELETION';
             item.subCategory = 'ROOT';
             note = (note ? note + ' | ' : '') + 'TRIAGE: DELETE';
           } else if (disposition === 'REVIEW') {
-            item.pillar = '0_NEEDS_REVIEW';
+            item.pillar = '0.1_NEEDS_REVIEW';
             item.subCategory = 'ROOT';
             note = (note ? note + ' | ' : '') + 'TRIAGE: REVIEW';
           }
@@ -1284,9 +1284,9 @@ function classifyBatch(batch, pillarDesc, ageCutoff, kind) {
           // Graduated confidence: below CONF_REVIEW_MIN routes to review, not a pillar guess
           const conf = parseInt(item.confidence, 10) || 0;
           if (disposition === 'KEEP' && conf < CONF_REVIEW_MIN &&
-              item.pillar !== '00_PENDING_DELETION' && item.pillar !== '0_NEEDS_REVIEW') {
+              item.pillar !== '0.2_PENDING_DELETION' && item.pillar !== '0.1_NEEDS_REVIEW') {
             note = (note ? note + ' | ' : '') + `LOW CONFIDENCE (${conf}) — was ${item.pillar}`;
-            item.pillar = '0_NEEDS_REVIEW';
+            item.pillar = '0.1_NEEDS_REVIEW';
             item.subCategory = 'ROOT';
           }
 
@@ -1295,7 +1295,7 @@ function classifyBatch(batch, pillarDesc, ageCutoff, kind) {
             note = (note ? note + ' | ' : '') + 'ALREADY_PLACED';
           }
 
-          if (ageFlag && item.pillar !== '00_PENDING_DELETION') {
+          if (ageFlag && item.pillar !== '0.2_PENDING_DELETION') {
             note = (note ? note + ' | ' : '') + `AGE FLAG: ${file.lastModified.toISOString().split('T')[0]}`;
           }
 
@@ -1325,10 +1325,10 @@ function classifyBatch(batch, pillarDesc, ageCutoff, kind) {
 
           // Block master pillars (x.0) — these are sorting headers, not destinations
           const MASTER_PILLARS = ['1.0_MIND', '2.0_BODY', '3.0_SOUL', '4.0_PURPOSE'];
-          let finalPillar = item.pillar || '0_NEEDS_REVIEW';
+          let finalPillar = item.pillar || '0.1_NEEDS_REVIEW';
           if (MASTER_PILLARS.includes(finalPillar)) {
             note = (note ? note + ' | ' : '') + `Redirected from master pillar ${finalPillar}`;
-            finalPillar = '0_NEEDS_REVIEW';
+            finalPillar = '0.1_NEEDS_REVIEW';
             subCat = 'ROOT';
           }
 
@@ -1357,7 +1357,7 @@ function classifyBatch(batch, pillarDesc, ageCutoff, kind) {
       // Any file Claude did not answer for gets an explicit MISSING row
       for (const file of batch) {
         if (seenIds[file.id]) continue;
-        rows.push([file.name, '0_NEEDS_REVIEW', 'MISSING', '0_NEEDS_REVIEW', 0,
+        rows.push([file.name, '0.1_NEEDS_REVIEW', 'MISSING', '0.1_NEEDS_REVIEW', 0,
                    '', '', 'No answer in CLAUDE_QUEUE', 'NO', file.parentFolder, file.folderPath,
                    file.mimeType, file.lastModified.toISOString(), file.id]);
         Logger.log(`WARNING: no Claude answer for "${file.name}" (${file.id}); written as MISSING`);
@@ -1365,14 +1365,14 @@ function classifyBatch(batch, pillarDesc, ageCutoff, kind) {
     } catch (parseErr) {
       Logger.log(`WARNING: Parse error on batch: ${parseErr.message}`);
       for (const file of batch) {
-        rows.push([file.name, '0_NEEDS_REVIEW', 'PARSE_ERROR', '0_NEEDS_REVIEW', 0,
+        rows.push([file.name, '0.1_NEEDS_REVIEW', 'PARSE_ERROR', '0.1_NEEDS_REVIEW', 0,
                     '', '', 'Classification failed', 'NO', file.parentFolder, file.folderPath,
                     file.mimeType, file.lastModified.toISOString(), file.id]);
       }
     }
   } else {
     for (const file of batch) {
-      rows.push([file.name, '0_NEEDS_REVIEW', 'NO_QUEUE', '0_NEEDS_REVIEW', 0,
+      rows.push([file.name, '0.1_NEEDS_REVIEW', 'NO_QUEUE', '0.1_NEEDS_REVIEW', 0,
                   '', '', 'CLAUDE_QUEUE sheet missing', 'NO', file.parentFolder, file.folderPath,
                   file.mimeType, file.lastModified.toISOString(), file.id]);
     }
@@ -1440,7 +1440,7 @@ function pass2aClassifyFolders() {
     const invData = invSheet.getDataRange().getValues();
 
     // System folder names never treated as movable candidates
-    const SYSTEM_FOLDERS = [INBOX_FOLDER_NAME, '0_NEEDS_REVIEW', '00_PENDING_DELETION'];
+    const SYSTEM_FOLDERS = [INBOX_FOLDER_NAME, '0.1_NEEDS_REVIEW', '0.2_PENDING_DELETION'];
 
     // Collect candidate folders + a map of folderPath → sample file names
     const candidates = [];
@@ -1469,7 +1469,7 @@ function pass2aClassifyFolders() {
       if (isPillar) continue;
       if (SYSTEM_FOLDERS.some(s => flexMatch(name, s))) continue;
 
-      // Skip folders already living inside a pillar hierarchy or TO_ORGANIZE.
+      // Skip folders already living inside a pillar hierarchy or 0.3_TO_ORGANIZE.
       // pathParts[0] is the root; pathParts[1] is the top-level container.
       if (pathParts.length >= 3) {
         const topContainer = pathParts[1];
@@ -1657,12 +1657,12 @@ function classifyFolderBatch_(batch, pillarDesc, filesByFolderPath) {
           const conf = parseInt(item.confidence, 10) || 0;
           const disposition = (item.disposition || 'KEEP').toString().toUpperCase();
           let moveIntact = item.moveIntact === true;
-          let pillar = item.pillar || '0_NEEDS_REVIEW';
+          let pillar = item.pillar || '0.1_NEEDS_REVIEW';
           let subCat = item.subCategory || 'ROOT';
 
           // Dispositions override
           if (disposition === 'DELETE') {
-            pillar = '00_PENDING_DELETION';
+            pillar = '0.2_PENDING_DELETION';
             subCat = 'ROOT';
             moveIntact = true; // whole folder staged for deletion review
             note = (note ? note + ' | ' : '') + 'TRIAGE: DELETE';
@@ -1672,7 +1672,7 @@ function classifyFolderBatch_(batch, pillarDesc, filesByFolderPath) {
             } else {
               note = (note ? note + ' | ' : '') + 'TRIAGE: REVIEW';
             }
-            pillar = '0_NEEDS_REVIEW';
+            pillar = '0.1_NEEDS_REVIEW';
             subCat = 'ROOT';
             moveIntact = false; // do not auto-move; files classified individually
           }
@@ -1681,7 +1681,7 @@ function classifyFolderBatch_(batch, pillarDesc, filesByFolderPath) {
           const MASTER_PILLARS = ['1.0_MIND', '2.0_BODY', '3.0_SOUL', '4.0_PURPOSE'];
           if (MASTER_PILLARS.includes(pillar)) {
             note = (note ? note + ' | ' : '') + `Redirected from master pillar ${pillar}`;
-            pillar = '0_NEEDS_REVIEW';
+            pillar = '0.1_NEEDS_REVIEW';
             subCat = 'ROOT';
             moveIntact = false;
           }
@@ -1711,13 +1711,13 @@ function classifyFolderBatch_(batch, pillarDesc, filesByFolderPath) {
     } catch (parseErr) {
       Logger.log(`WARNING: Folder batch parse error: ${parseErr.message}`);
       for (const folder of batch) {
-        rows.push([folder.name, 'NO', '0_NEEDS_REVIEW', '0_NEEDS_REVIEW', 0,
+        rows.push([folder.name, 'NO', '0.1_NEEDS_REVIEW', '0.1_NEEDS_REVIEW', 0,
                     folder.childFileCount, 'Classification failed', folder.folderPath, folder.id]);
       }
     }
   } else {
     for (const folder of batch) {
-      rows.push([folder.name, 'NO', '0_NEEDS_REVIEW', '0_NEEDS_REVIEW', 0,
+      rows.push([folder.name, 'NO', '0.1_NEEDS_REVIEW', '0.1_NEEDS_REVIEW', 0,
                   folder.childFileCount, 'CLAUDE_QUEUE sheet missing', folder.folderPath, folder.id]);
     }
   }
@@ -1855,7 +1855,7 @@ function pass2bBuildPlan() {
     const intactFolders = readIntactFolderMoves_();
     const folderMoveActions = [];
     for (const f of intactFolders) {
-      if (!f.targetPath || f.targetPath === '0_NEEDS_REVIEW') continue;
+      if (!f.targetPath || f.targetPath === '0.1_NEEDS_REVIEW') continue;
       folderMoveActions.push({
         action: 'MOVE_FOLDER',
         targetId: f.id,
@@ -1973,7 +1973,7 @@ function buildSubfolderPlan(classifications, existingFolders, threshold) {
   // Group classifications by pillar, then by sub-category
   const pillarGroups = {};
   for (const c of classifications) {
-    if (c.pillar === '0_NEEDS_REVIEW' || c.pillar === '00_PENDING_DELETION') continue;
+    if (c.pillar === '0.1_NEEDS_REVIEW' || c.pillar === '0.2_PENDING_DELETION') continue;
 
     if (!pillarGroups[c.pillar]) pillarGroups[c.pillar] = {};
     if (!pillarGroups[c.pillar][c.subCategory]) pillarGroups[c.pillar][c.subCategory] = [];
@@ -2124,7 +2124,7 @@ function buildMovePlan(classifications, subfolderPlan, threshold) {
     // "2+ levels deep inside a pillar" means Root/Pillar/Sub/... (length >= 3).
     if (pathParts.length >= 3) {
       const topFolder = pathParts[1];
-      const SYSTEM_TOP = ['0_NEEDS_REVIEW', '00_PENDING_DELETION', INBOX_FOLDER_NAME];
+      const SYSTEM_TOP = ['0.1_NEEDS_REVIEW', '0.2_PENDING_DELETION', INBOX_FOLDER_NAME];
       const isSystem = SYSTEM_TOP.some(s => flexMatch(topFolder, s));
       const isInPillar = !isSystem && Object.keys(PILLAR_ANCHORS).some(pillarKey => flexMatch(topFolder, pillarKey));
       if (isInPillar) {
@@ -2134,11 +2134,11 @@ function buildMovePlan(classifications, subfolderPlan, threshold) {
 
     let targetFolder;
 
-    if (c.pillar === '00_PENDING_DELETION') {
-      targetFolder = '00_PENDING_DELETION';
-    } else if (c.ageFlag && c.pillar !== '00_PENDING_DELETION' &&
+    if (c.pillar === '0.2_PENDING_DELETION') {
+      targetFolder = '0.2_PENDING_DELETION';
+    } else if (c.ageFlag && c.pillar !== '0.2_PENDING_DELETION' &&
                PropertiesService.getUserProperties().getProperty('AGE_ROUTES_TO_REVIEW') === 'true') {
-      targetFolder = '0_NEEDS_REVIEW';
+      targetFolder = '0.1_NEEDS_REVIEW';
     } else {
       // Use the full target path from classification (includes entity/year tiers)
       if (c.targetPath && c.targetPath.length > 0) {
@@ -2277,7 +2277,7 @@ function pass3Execute() {
       if (status === 'REJECTED') { skippedCount++; continue; }
 
       // Redirect to triage folders if status was changed to a folder destination
-      if (status === '0_NEEDS_REVIEW' || status === '00_PENDING_DELETION') {
+      if (status === '0.1_NEEDS_REVIEW' || status === '0.2_PENDING_DELETION') {
         if (action === 'MOVE_FILE' && targetId) {
           try {
             const triageFile = DriveApp.getFileById(targetId);
@@ -3506,7 +3506,7 @@ function writePlanSheet(ss, allActions) {
     [
       'Rename:', '', 'Create:', '', 'Move:', '', 'Review:', ''
     ],
-    ['High-confidence rows default to APPROVED. Medium-confidence rows default to PENDING — switch them to APPROVED to include them. Low-confidence files are proposed for 0_NEEDS_REVIEW as PENDING.', '', '', '', '', '', '', ''],
+    ['High-confidence rows default to APPROVED. Medium-confidence rows default to PENDING — switch them to APPROVED to include them. Low-confidence files are proposed for 0.1_NEEDS_REVIEW as PENDING.', '', '', '', '', '', '', ''],
     ['', '', '', '', '', '', '', ''],  // spacer
     ['', '', '', '', '', '', '', '']   // spacer
   ];
@@ -3603,7 +3603,7 @@ function writePlanSheet(ss, allActions) {
     if (a.action === 'MOVE_FILE' || a.action === 'MOVE_FOLDER') {
       // Triage moves (into review/deletion staging) wait for explicit approval
       const dest = (a.destination || a.newName || '').toString();
-      if (dest.indexOf('0_NEEDS_REVIEW') === 0 || dest.indexOf('00_PENDING_DELETION') === 0) return 'PENDING';
+      if (dest.indexOf('0.1_NEEDS_REVIEW') === 0 || dest.indexOf('0.2_PENDING_DELETION') === 0) return 'PENDING';
       const conf = parseInt(a.confidence, 10);
       if (!isNaN(conf) && conf < CONF_AUTO_APPROVE) return 'PENDING';
     }
@@ -3739,7 +3739,7 @@ function writePlanSheet(ss, allActions) {
 
   // --- STATUS DROPDOWN VALIDATION (apply to entire Status column at once) ---
   const statusRule = SpreadsheetApp.newDataValidation()
-    .requireValueInList(['APPROVED', 'PENDING', 'REJECTED', '0_NEEDS_REVIEW', '00_PENDING_DELETION'], true)
+    .requireValueInList(['APPROVED', 'PENDING', 'REJECTED', '0.1_NEEDS_REVIEW', '0.2_PENDING_DELETION'], true)
     .setAllowInvalid(false)
     .build();
 
@@ -3777,14 +3777,14 @@ function writePlanSheet(ss, allActions) {
 
   // NEEDS_REVIEW rows: light yellow tint
   const reviewRule = SpreadsheetApp.newConditionalFormatRule()
-    .whenFormulaSatisfied(`=$H${dataFirstRow}="0_NEEDS_REVIEW"`)
+    .whenFormulaSatisfied(`=$H${dataFirstRow}="0.1_NEEDS_REVIEW"`)
     .setBackground(BRAND.STATUS_YELLOW)
     .setRanges([planSheet.getRange(dataFirstRow, 8, dataRowCount, 1)])
     .build();
 
   // PENDING_DELETION rows: light red tint
   const deleteRule = SpreadsheetApp.newConditionalFormatRule()
-    .whenFormulaSatisfied(`=$H${dataFirstRow}="00_PENDING_DELETION"`)
+    .whenFormulaSatisfied(`=$H${dataFirstRow}="0.2_PENDING_DELETION"`)
     .setBackground(BRAND.STATUS_RED)
     .setRanges([planSheet.getRange(dataFirstRow, 8, dataRowCount, 1)])
     .build();
@@ -4279,12 +4279,12 @@ function buildRunSummary() {
 
       if (action === 'MOVE_FILE') {
         filesMoved++;
-        if (pillar === '0_NEEDS_REVIEW') reviewCount++;
-        else if (pillar === '00_PENDING_DELETION') deletionCount++;
+        if (pillar === '0.1_NEEDS_REVIEW') reviewCount++;
+        else if (pillar === '0.2_PENDING_DELETION') deletionCount++;
         else if (pillar) pillarCounts[pillar] = (pillarCounts[pillar] || 0) + 1;
       } else if (action === 'MOVE_FOLDER') {
         foldersMoved++;
-        if (pillar && pillar !== '0_NEEDS_REVIEW' && pillar !== '00_PENDING_DELETION') {
+        if (pillar && pillar !== '0.1_NEEDS_REVIEW' && pillar !== '0.2_PENDING_DELETION') {
           pillarCounts[pillar] = (pillarCounts[pillar] || 0) + 1;
         }
       } else if (action === 'RENAME_FILE' || action === 'RENAME_FOLDER') {
@@ -4357,7 +4357,7 @@ function buildRunSummary() {
     // Homework note
     row += 1;
     sheet.getRange(row, 1).setValue(
-      `YOUR HOMEWORK: review 0_NEEDS_REVIEW (${reviewCount} items staged) and 00_PENDING_DELETION (${deletionCount} items staged). ` +
+      `YOUR HOMEWORK: review 0.1_NEEDS_REVIEW (${reviewCount} items staged) and 0.2_PENDING_DELETION (${deletionCount} items staged). ` +
       'Nothing in the deletion folder is deleted until you empty it yourself.'
     );
     sheet.getRange(row, 1, 1, numCols).merge()
@@ -4389,7 +4389,7 @@ function buildRunSummary() {
 //      file named X exists. Google-native files (size 0) are only caught
 //      by this method, never by size matching.
 // Flagged files go to the DUPLICATES sheet for review. Approved rows are
-// STAGED in 00_PENDING_DELETION — never deleted — and the moves are logged
+// STAGED in 0.2_PENDING_DELETION — never deleted — and the moves are logged
 // so Undo Last Run can reverse them.
 
 /**
@@ -4414,7 +4414,7 @@ function scanDuplicates() {
       const row = invData[i];
       if (row[INV.IS_FOLDER] === 'YES') continue;
       const path = (row[INV.PATH] || '').toString();
-      if (path.indexOf('00_PENDING_DELETION') !== -1) continue;
+      if (path.indexOf('0.2_PENDING_DELETION') !== -1) continue;
       files.push({
         id: row[INV.ID],
         name: (row[INV.NAME] || '').toString(),
@@ -4529,7 +4529,7 @@ function scanDuplicates() {
       'The suspected duplicate', 'The file it duplicates (kept)',
       'How it was detected', 'File size in bytes',
       'Where the duplicate sits', 'When it was last changed',
-      'APPROVED = stage in 00_PENDING_DELETION', 'Google Drive file ID'
+      'APPROVED = stage in 0.2_PENDING_DELETION', 'Google Drive file ID'
     ];
     dupSheet.getRange(4, 1, 1, numCols).setValues([descRow]);
     dupSheet.getRange(4, 1, 1, numCols)
@@ -4580,7 +4580,7 @@ function scanDuplicates() {
     SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
     SpreadsheetApp.getUi().alert(
       'Duplicate Scan Complete',
-      `${flagged.length} suspected duplicates found (zero API calls).\n\nReview the DUPLICATES sheet:\n— APPROVED rows will be staged in 00_PENDING_DELETION\n— PENDING rows need a look (name pattern matched but size differs)\n\nThen run "Scan: Move Approved Duplicates".`,
+      `${flagged.length} suspected duplicates found (zero API calls).\n\nReview the DUPLICATES sheet:\n— APPROVED rows will be staged in 0.2_PENDING_DELETION\n— PENDING rows need a look (name pattern matched but size differs)\n\nThen run "Scan: Move Approved Duplicates".`,
       SpreadsheetApp.getUi().ButtonSet.OK
     );
 
@@ -4591,7 +4591,7 @@ function scanDuplicates() {
 }
 
 /**
- * Moves APPROVED duplicates to 00_PENDING_DELETION (staged, never deleted).
+ * Moves APPROVED duplicates to 0.2_PENDING_DELETION (staged, never deleted).
  * Every move is logged — Undo Last Run can reverse it.
  */
 function executeDuplicateMoves() {
@@ -4610,7 +4610,7 @@ function executeDuplicateMoves() {
     let movedCount = 0;
     let errorCount = 0;
 
-    Logger.log('=== MOVING APPROVED DUPLICATES TO 00_PENDING_DELETION ===\n');
+    Logger.log('=== MOVING APPROVED DUPLICATES TO 0.2_PENDING_DELETION ===\n');
 
     for (let i = 4; i < data.length; i++) {
       if (Date.now() - startTime > MAX_RUN_MS) {
@@ -4630,11 +4630,11 @@ function executeDuplicateMoves() {
         const file = DriveApp.getFileById(fileId);
         const parents = file.getParents();
         const fromParentId = parents.hasNext() ? parents.next().getId() : getRootFolderId_();
-        const destFolder = ensureFolderPath('00_PENDING_DELETION', runId);
+        const destFolder = ensureFolderPath('0.2_PENDING_DELETION', runId);
         file.moveTo(destFolder);
         movedCount++;
-        addMoveLog_(runId, 'MOVE_FILE', fileName, fileId, fromParentId, '00_PENDING_DELETION', '', '');
-        Logger.log(`STAGED: "${fileName}" → 00_PENDING_DELETION`);
+        addMoveLog_(runId, 'MOVE_FILE', fileName, fileId, fromParentId, '0.2_PENDING_DELETION', '', '');
+        Logger.log(`STAGED: "${fileName}" → 0.2_PENDING_DELETION`);
         dupSheet.getRange(i + 1, 7).setValue('DONE');
       } catch (err) {
         Logger.log(`ERROR staging "${fileName}": ${err.message}`);
@@ -4648,7 +4648,7 @@ function executeDuplicateMoves() {
     SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
     SpreadsheetApp.getUi().alert(
       'Duplicates Staged',
-      `${movedCount} duplicates moved to 00_PENDING_DELETION.\n${errorCount} errors.\n\nNothing was deleted — review the folder and empty it yourself when ready.\n"Undo Last Run" can reverse these moves.`,
+      `${movedCount} duplicates moved to 0.2_PENDING_DELETION.\n${errorCount} errors.\n\nNothing was deleted — review the folder and empty it yourself when ready.\n"Undo Last Run" can reverse these moves.`,
       SpreadsheetApp.getUi().ButtonSet.OK
     );
 
@@ -4797,11 +4797,11 @@ function resetAll() {
  * Creates the custom menu when the sheet opens.
  */
 // ============================================================================
-// SECTION 12: INBOX — TO_ORGANIZE FOLDER WORKFLOW
+// SECTION 12: INBOX — 0.3_TO_ORGANIZE FOLDER WORKFLOW
 // ============================================================================
 //
 // Weekly micro-cadence for ongoing file organization:
-//   1. User drops files into TO_ORGANIZE folder
+//   1. User drops files into 0.3_TO_ORGANIZE folder
 //   2. scanInbox() classifies each file and proposes a destination + rename
 //   3. User reviews the INBOX_PLAN sheet (approve/reject each row)
 //   4. executeInboxPlan() moves approved files and logs to INBOX_HISTORY
@@ -4809,7 +4809,7 @@ function resetAll() {
 // The scan can run on-demand from the menu or on a weekly time-driven trigger.
 
 /**
- * Finds or creates the TO_ORGANIZE folder at the root level.
+ * Finds or creates the 0.3_TO_ORGANIZE folder at the root level.
  */
 function ensureInboxFolder() {
   const rootFolder = DriveApp.getFolderById(getRootFolderId_());
@@ -4841,7 +4841,7 @@ function getOrCreateInboxHistorySheet() {
     // Description row (row 3)
     const descRow = [
       'When this ran', 'Original file name', 'Renamed to (if changed)',
-      'TO_ORGANIZE', 'Where the file landed', 'Pillar classification',
+      '0.3_TO_ORGANIZE', 'Where the file landed', 'Pillar classification',
       'Claude confidence score', 'Result of the action'
     ];
     sheet.appendRow(descRow);
@@ -4865,7 +4865,7 @@ function getOrCreateInboxHistorySheet() {
 }
 
 /**
- * Scans the TO_ORGANIZE folder, classifies every file from Claude's CLAUDE_QUEUE answers,
+ * Scans the 0.3_TO_ORGANIZE folder, classifies every file from Claude's CLAUDE_QUEUE answers,
  * checks if names need reformatting, and writes results to INBOX_PLAN
  * for human approval before any moves happen.
  */
@@ -4880,7 +4880,7 @@ function scanInbox() {
     const ss = SpreadsheetApp.getActive();
     const inboxFolder = ensureInboxFolder();
 
-    // Collect all files from TO_ORGANIZE (including subfolders)
+    // Collect all files from 0.3_TO_ORGANIZE (including subfolders)
     const files = [];
     const fileIterator = inboxFolder.getFiles();
     while (fileIterator.hasNext()) {
@@ -4897,7 +4897,7 @@ function scanInbox() {
       });
     }
 
-    // Also grab files from subfolders inside TO_ORGANIZE
+    // Also grab files from subfolders inside 0.3_TO_ORGANIZE
     const subFolders = inboxFolder.getFolders();
     while (subFolders.hasNext()) {
       const sub = subFolders.next();
@@ -4919,9 +4919,9 @@ function scanInbox() {
     }
 
     if (files.length === 0) {
-      Logger.log('TO_ORGANIZE folder is empty. Nothing to process.');
+      Logger.log('0.3_TO_ORGANIZE folder is empty. Nothing to process.');
       SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
-      try { SpreadsheetApp.getUi().alert('The TO_ORGANIZE folder is empty. Drop some files in first.'); } catch (e) {}
+      try { SpreadsheetApp.getUi().alert('The 0.3_TO_ORGANIZE folder is empty. Drop some files in first.'); } catch (e) {}
       return;
     }
 
@@ -4935,7 +4935,7 @@ function scanInbox() {
           ScriptApp.newTrigger('scanInbox').timeBased().after(60 * 1000).create();
           Logger.log('Time limit reached while filling CLAUDE_QUEUE. Auto-resuming in ~1 minute.');
         } else {
-          askClaudeToSort_(queue.waiting, 'inbox files', 'Inbox: Scan TO_ORGANIZE');
+          askClaudeToSort_(queue.waiting, 'inbox files', 'Inbox: Scan 0.3_TO_ORGANIZE');
         }
         return;
       }
@@ -5006,7 +5006,7 @@ function scanInbox() {
       planSheet.setColumnWidth(9, 120);   // Status
       planSheet.setColumnWidth(10, 280);  // File ID
 
-      Logger.log(`=== INBOX SCAN: ${files.length} FILES IN TO_ORGANIZE ===\n`);
+      Logger.log(`=== INBOX SCAN: ${files.length} FILES IN 0.3_TO_ORGANIZE ===\n`);
     } else {
       planSheet = ss.getSheetByName(INBOX_PLAN_SHEET);
       Logger.log(`=== INBOX SCAN: RESUMING (from file ${savedIndex + 1} of ${files.length}) ===\n`);
@@ -5058,7 +5058,7 @@ function scanInbox() {
         if (!file) { Logger.log(`Inbox: no batch match for ID ${cr[13]}, skipped`); continue; }
         // classifyBatch raw output order: [0]Name [1]Pillar [2]SubCat [3]TargetPath
         //   [4]Confidence [5]Entity [6]Year [7]Note [8]AgeFlag ...
-        const pillar = cr[1] || '0_NEEDS_REVIEW';
+        const pillar = cr[1] || '0.1_NEEDS_REVIEW';
         const subCat = cr[2] || '';
         const entity = cr[5] || '';
         const year = cr[6] || '';
@@ -5073,7 +5073,7 @@ function scanInbox() {
 
         // Graduated confidence: high → APPROVED, medium or staging → PENDING (opt in)
         const confNum = parseInt(confidence, 10) || 0;
-        const isStaging = (pillar === '0_NEEDS_REVIEW' || pillar === '00_PENDING_DELETION');
+        const isStaging = (pillar === '0.1_NEEDS_REVIEW' || pillar === '0.2_PENDING_DELETION');
         const rowStatus = (!isStaging && confNum >= CONF_AUTO_APPROVE) ? 'APPROVED' : 'PENDING';
 
         planRows.push([
@@ -5109,7 +5109,7 @@ function scanInbox() {
     if (dataRows > 0) {
       // Status dropdown (column 9)
       const statusRule = SpreadsheetApp.newDataValidation()
-        .requireValueInList(['APPROVED', 'PENDING', 'REJECTED', '0_NEEDS_REVIEW'], true)
+        .requireValueInList(['APPROVED', 'PENDING', 'REJECTED', '0.1_NEEDS_REVIEW'], true)
         .setAllowInvalid(false)
         .build();
       planSheet.getRange(DATA_START_ROW, 9, dataRows, 1).setDataValidation(statusRule);
@@ -5136,7 +5136,7 @@ function scanInbox() {
         .setRanges([fullRange])
         .build();
       const reviewRule = SpreadsheetApp.newConditionalFormatRule()
-        .whenFormulaSatisfied(`=$I${DATA_START_ROW}="0_NEEDS_REVIEW"`)
+        .whenFormulaSatisfied(`=$I${DATA_START_ROW}="0.1_NEEDS_REVIEW"`)
         .setBackground(BRAND.STATUS_YELLOW)
         .setRanges([statusRange])
         .build();
@@ -5169,7 +5169,7 @@ function executeInboxPlan() {
     const planSheet = ss.getSheetByName(INBOX_PLAN_SHEET);
 
     if (!planSheet || planSheet.getLastRow() < 6) {
-      Logger.log('No INBOX_PLAN found. Run "Inbox: Scan TO_ORGANIZE" first.');
+      Logger.log('No INBOX_PLAN found. Run "Inbox: Scan 0.3_TO_ORGANIZE" first.');
       SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
       SpreadsheetApp.getUi().alert('No inbox plan found. Run the inbox scan first.');
       return;
@@ -5295,7 +5295,7 @@ function setupWeeklyInboxScan() {
 
   Logger.log('Weekly inbox scan scheduled: every Sunday at 7 AM.');
   SpreadsheetApp.flush(); // show finished rows before the alert pauses the script
-  SpreadsheetApp.getUi().alert('Weekly inbox scan scheduled for every Sunday at 7 AM.\n\nDrop files in the TO_ORGANIZE folder any time during the week.\nThe Sunday scan adds new files to CLAUDE_QUEUE. Ask Claude to "sort my Drive queue", then run "Inbox: Scan TO_ORGANIZE" again.\nReview the INBOX_PLAN sheet during your weekly planning session.\nYou can edit the Destination column before approving if Claude got it wrong.');
+  SpreadsheetApp.getUi().alert('Weekly inbox scan scheduled for every Sunday at 7 AM.\n\nDrop files in the 0.3_TO_ORGANIZE folder any time during the week.\nThe Sunday scan adds new files to CLAUDE_QUEUE. Ask Claude to "sort my Drive queue", then run "Inbox: Scan 0.3_TO_ORGANIZE" again.\nReview the INBOX_PLAN sheet during your weekly planning session.\nYou can edit the Destination column before approving if Claude got it wrong.');
 }
 
 /**
@@ -5397,7 +5397,7 @@ function onOpen() {
   menu.addSeparator();
 
   // Inbox
-  menu.addItem('Inbox: Scan TO_ORGANIZE', 'scanInbox');
+  menu.addItem('Inbox: Scan 0.3_TO_ORGANIZE', 'scanInbox');
   menu.addItem('Inbox: Execute Approved Moves', 'executeInboxPlan');
   menu.addItem('Inbox: Setup Weekly Scan', 'setupWeeklyInboxScan');
   menu.addItem('Inbox: Remove Weekly Scan', 'removeWeeklyInboxScan');
